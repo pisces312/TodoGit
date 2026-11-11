@@ -2,7 +2,8 @@
 
 适用仓库：`pisces312/tasks`（fork 自 `tasks/tasks`）。
 本文是"合并上游"这件事的唯一权威约定；`AGENTS.md` 只保留入口与硬规则。
-最近一次执行记录：[`upstream-sync-2026-10-27.md`](./upstream-sync-2026-10-27.md)（上一次：
+最近一次执行记录：[`upstream-sync-2026-11-11.md`](./upstream-sync-2026-11-11.md)（上一次：
+[`upstream-sync-2026-10-27.md`](./upstream-sync-2026-10-27.md)，含 CI 复查的更早一次：
 [`upstream-sync-2026-10-19.md`](./upstream-sync-2026-10-19.md)）。
 
 ## 1. 总原则
@@ -212,6 +213,8 @@ grep -rl '^<<<<<<< ' . --exclude-dir=build --exclude-dir=.git --exclude-dir=.gra
 | `values-in` / `values-iw` 变成 9 字节文本文件 | 同上，git 检出 symlink 失败 | 见 5.7，直接删除，靠 `values-id` / `values-he` |
 | `deps_fdroid.txt` / `deps_googleplay.txt` 冲突 | fork 的 JGit/jsch 与上游依赖升级在同一段快照里 | 不是代码冲突，取上游版本即可（见第 4 节） |
 | EteSync 同步在合并后行为异常 | 2026-10-27 上游把 etebase 从 `com.etebase:client` 2.3.2（仓库内 jar）换成 `org.tasks:etebase-*` beta02 | 依赖解析走 Maven Central，真机验一次 EteSync 登录 + 双向同步 |
+| 编译报 `Only safe (?.) ... on a nullable receiver of type 'BufferedSink?'`（`FileLogWriter.kt`） | 上游把 `sink` 改成可空以实现「写日志失败不抛异常」，fork 的 `close()` 仍按非空调用；**`merge-tree` 判定自动合并成功，但语义不兼容** | 把 fork 的 `sink.close()` 改为 `sink?.close()`，保留 close 语义。教训：对所有「双方都改过但未报冲突」的文件仍必须跑完整编译，不能只看冲突清单（2026-11-11） |
+| fork 的 CI 突然多出 `googleplay` 覆盖率 job | 上游 `check.yml` 随新增 `:googleplay` 模块加了 `googleplay:createDebugUnitTestCoverageReport`，而 `fork-check.yml` 直接调用上游 `check.yml` | 合并后本地补跑 `:app:compileGoogleplayDebugKotlin`；push 后关注该 job 首次运行结果（2026-11-11） |
 
 ## 8. 记录要求
 
