@@ -690,7 +690,7 @@
     <string name="reset_trusted_certificates">重置信任的证书</string>
     <string name="reset_trusted_certificates_summary">忘记你接受的服务器证书和 CA</string>
     <string name="trusted_certificates_reset">已重置信任的证书</string>
-    <string name="error_purchase_not_verified">我们无法在这台设备上验证你的购买。恢复购买并重试。</string>
+    <string name="error_purchase_not_verified">我们无法在这台设备上验证你的购买。</string>
     <string name="error_too_many_requests">尝试过多。请等待几分钟并重试。</string>
     <string name="error_billing_unavailable">账单目前不可用。请稍候再试。</string>
     <string name="checkout_finish_in_browser">在浏览器中完成你的购买</string>
@@ -698,4 +698,27 @@
     <string name="pricing_free_trial">%1$d 天免费试用</string>
     <string name="pricing_subscribe_for">以 %1$s 价格订阅</string>
     <string name="pro_card_credit">%1$s 积分将用于你的下次续费</string>
+    <string name="wrong_account_message_unknown">你的订阅已关联到别的账户。如果你相信这是个错误，请联系 %1$s</string>
+    <string name="card_subscription">卡片订阅</string>
+    <string name="restore_email_heading">输入付款的电子邮件地址</string>
+    <string name="restore_send_code">发送代码</string>
+    <string name="restore_code_sent">如果你用 %1$s 付款，你很快就会收到一个代码。</string>
+    <string name="restore_code">代码</string>
+    <string name="restore_use_another_email">使用不同地址</string>
+    <string name="error_invalid_code">f代码错误或已过期</string>
+    <string name="error_no_purchase_found">我们找不到该邮箱的购买</string>
+    <string name="restore_renewal_settling">您的续费仍在进行</string>
+    <string name="purchases_restored">恢复了购买</string>
+    <string name="change_plan">更改套餐</string>
+    <string name="change_plan_message">您的订阅将从今天起更改为 %1$s。任何您当前订阅的余额将被存入您的账户或应用于此收费。</string>
+    <string name="change_plan_trial">您的免费试用结束于 %1$s。试用期结束时将向您收费 %2$s。</string>
+    <string name="change_plan_card_declined">我们不会更改您的套餐。您的卡片可能需要更新。</string>
+    <string name="update_card">更新卡片</string>
+    <string name="subscription_renews_on">%1$s 续费</string>
+    <string name="subscription_ends_on">%1$s 结束</string>
+    <string name="subscription_ended_on">已于 %1$s 结束</string>
+    <string name="subscription_free_until">免费直到 %1$s，然后 %2$s</string>
+    <string name="subscription_payment_failed">付款失败，更新您的卡片</string>
+    <string name="subscription_covered_by">这个账户由您的 %1$s 支付费用。</string>
+    <string name="subscription_covered_elsewhere">这个账户已经在别处付过款了。</string>
 </resources>

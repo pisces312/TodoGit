@@ -33,8 +33,10 @@ import org.tasks.billing.PurchaseEntitlement
 import org.tasks.billing.DesktopLinkClient
 import org.tasks.billing.DesktopLinkClientImpl
 import org.tasks.billing.EntitlementSubscriptionProvider
+import org.tasks.extensions.desktopOpenUrl
 import org.tasks.billing.GitHubSponsorClient
-import org.tasks.billing.GitHubSponsorClientImpl
+import org.tasks.billing.GitHubSponsorVerifier
+import org.tasks.billing.LoopbackGitHubSponsorClient
 import org.tasks.billing.SubscriptionProvider
 import org.tasks.caldav.FileStorage
 import org.tasks.caldav.VtodoCache
@@ -177,6 +179,7 @@ actual fun platformModule(): Module = module {
         PlatformConfiguration(
             versionCode = JvmBuildConfig.VERSION_CODE,
             billingProvider = BillingProvider.STRIPE,
+            supportsPlayLinkRestore = true,
             thirdPartySyncRequiresPro = true,
             supportsCaldav = true,
             supportsEteSync = true,
@@ -396,14 +399,12 @@ actual fun platformModule(): Module = module {
         )
     }
     single<GitHubSponsorClient> {
-        GitHubSponsorClientImpl(
-            httpClientFactory = get(),
-            serverEnvironment = get(),
-            purchaseEntitlement = get(),
-            json = get(),
+        LoopbackGitHubSponsorClient(
+            verify = get<GitHubSponsorVerifier>()::verify,
+            openUrl = ::desktopOpenUrl,
         )
     }
-    single { SseTokenProvider() } bind FcmTokenProvider::class
+    single { SseTokenProvider(get()) } bind FcmTokenProvider::class
     single {
         SseClient(
             scope = get(),
@@ -412,7 +413,7 @@ actual fun platformModule(): Module = module {
             encryption = get<KeyStoreEncryption>(),
             environment = get(),
             httpClientFactory = get<KtorClientFactory>(),
-            token = { get<SseTokenProvider>().token },
+            token = { get<SseTokenProvider>().getToken() },
         )
     }
     single {

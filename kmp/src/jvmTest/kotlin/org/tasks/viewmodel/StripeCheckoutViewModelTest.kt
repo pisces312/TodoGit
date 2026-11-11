@@ -15,48 +15,76 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.tasks.InMemoryDataStore
+import org.tasks.analytics.AnalyticsEvents
+import org.tasks.analytics.Reporting
 import org.tasks.billing.StripeCheckout
 import org.tasks.billing.StripeCheckouts
 import org.tasks.billing.StripeCollection
 import org.tasks.billing.StripeChange
 import org.tasks.billing.PurchaseTerms
 import org.tasks.billing.StripePlan
-import org.tasks.billing.StripePrice
+import org.tasks.billing.BillingOption
+import org.tasks.billing.ForeignCoverage
 import org.tasks.billing.StripeRestoreOutcome
+import org.tasks.billing.UnlockSource
+import org.tasks.preferences.TasksPreferences
 import org.tasks.time.DateTimeUtils2
 import org.tasks.viewmodel.StripeCheckoutViewModel.Notice
 import org.tasks.viewmodel.StripeCheckoutViewModel.Companion.MAX_BACKOFF_MILLIS
+import org.tasks.viewmodel.StripeCheckoutViewModel.Companion.MAX_UNANSWERED_POLLS
 import org.tasks.viewmodel.StripeCheckoutViewModel.Companion.POLL_INTERVAL_MILLIS
 import org.tasks.viewmodel.StripeCheckoutViewModel.Companion.RATE_LIMITED_BACKOFF_MILLIS
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StripeCheckoutViewModelTest {
     private val dispatcher = StandardTestDispatcher()
-    private val offer = StripePrice("pri_30", "annual_30", 3000, entitles = true)
-    private val supportOffer = StripePrice("pri_01", "annual_01", 100, entitles = false)
+    private val offer = BillingOption("pri_30", "annual_30", 3000, entitles = true)
+    private val supportOffer = BillingOption("pri_01", "annual_01", 100, entitles = false)
 
-    private var prices: List<StripePrice>? = listOf(
+    private var prices: List<BillingOption>? = listOf(
         offer,
-        StripePrice("pri_12", "annual_12", 1200, entitles = false),
+        BillingOption("pri_12", "annual_12", 1200, entitles = false),
         supportOffer,
     )
     private var plan: StripePlan? = null
+    private var knownCustomer = false
+    private var coverage = ForeignCoverage()
     private var change: StripeChange = StripeChange.Changed(entitles = true)
-    private var changes = mutableListOf<StripePrice>()
+    private var changes = mutableListOf<BillingOption>()
     private var requestedCheckouts = 0
     private var checkout: StripeCheckout =
         StripeCheckout.Started("c0de", "https://pay.stripe.com/x", expiresIn(CODE_LIFETIME))
     private val collections = ArrayDeque<StripeCollection>()
+    private var collection: StripeCollection = StripeCollection.Pending
     private var polls = 0
+    private var tierReads = 0
+    private val events = mutableListOf<Pair<String, Map<String, Any>>>()
+
+    private val reporting = object : Reporting {
+        override val tasksPreferences = TasksPreferences(InMemoryDataStore())
+        override fun logEvent(event: String, vararg params: Pair<String, Any>) {
+            events.add(event to params.toMap())
+        }
+        override fun addTask(source: String) = Unit
+        override fun completeTask(source: String) = Unit
+        override fun setSku(sku: String?) = Unit
+        override fun reportException(t: Throwable, fatal: Boolean) = Unit
+    }
 
     private val purchases = object : StripeCheckouts {
         override suspend fun prices() = prices
-        override suspend fun currentPlan() = plan
-        override suspend fun createCheckout(price: StripePrice?): StripeCheckout {
+        override suspend fun currentPlan(refresh: Boolean): StripePlan? {
+            if (refresh) tierReads++
+            return plan
+        }
+        override suspend fun hasStripeCustomer() = knownCustomer
+        override suspend fun coveredElsewhere() = coverage
+        override suspend fun createCheckout(price: BillingOption?): StripeCheckout {
             requestedCheckouts++
             return checkout
         }
-        override suspend fun changePlan(price: StripePrice): StripeChange {
+        override suspend fun changePlan(price: BillingOption): StripeChange {
             changes.add(price)
             if (change is StripeChange.Changed) {
                 plan = StripePlan(price.sku)
@@ -65,7 +93,7 @@ class StripeCheckoutViewModelTest {
         }
         override suspend fun collectCheckout(code: String): StripeCollection {
             polls++
-            return collections.removeFirstOrNull() ?: StripeCollection.Pending
+            return collections.removeFirstOrNull() ?: collection
         }
     }
 
@@ -75,7 +103,9 @@ class StripeCheckoutViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = StripeCheckoutViewModel(purchases)
+    private fun viewModel() = StripeCheckoutViewModel(purchases, reporting)
+
+    private fun logged(event: String) = events.filter { it.first == event }.map { it.second }
 
     @Test
     fun loadsTheCatalogFromTheServer() = runTest(dispatcher) {
@@ -539,6 +569,148 @@ class StripeCheckoutViewModelTest {
     }
 
     @Test
+    fun aSubscriptionThatStoppedBillingIsSoldAgainAtTheSamePrice() = runTest(dispatcher) {
+        plan = StripePlan(
+            sku = "annual_30",
+            terms = PurchaseTerms(status = "canceled", expires = 1760000000000L),
+        )
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(1, requestedCheckouts)
+        assertEquals("https://pay.stripe.com/x", viewModel.viewState.value.checkoutUrl)
+        assertTrue(changes.isEmpty())
+    }
+
+    @Test
+    fun aSubscriptionSetToCancelIsResumedAtTheSamePrice() = runTest(dispatcher) {
+        plan = StripePlan(
+            sku = "annual_30",
+            terms = PurchaseTerms(status = "active", cancelAtPeriodEnd = true),
+        )
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(offer, viewModel.viewState.value.confirmChange?.price)
+
+        viewModel.confirmChange()
+        runCurrent()
+
+        assertEquals(listOf(offer), changes)
+        assertEquals(0, requestedCheckouts)
+    }
+
+    @Test
+    fun thePriceAlreadyBilledIsNotWorthSelectingAgain() = runTest(dispatcher) {
+        plan = StripePlan(sku = "annual_30", terms = PurchaseTerms(status = "active"))
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(0, requestedCheckouts)
+        assertTrue(changes.isEmpty())
+        assertNull(viewModel.viewState.value.confirmChange)
+    }
+
+    @Test
+    fun aChangeDoesNotReadTheTierBackTwice() = runTest(dispatcher) {
+        plan = StripePlan("annual_01")
+        val viewModel = viewModel()
+        runCurrent()
+        tierReads = 0
+
+        viewModel.select(offer)
+        runCurrent()
+        viewModel.confirmChange()
+        runCurrent()
+
+        assertEquals(0, tierReads)
+        assertEquals("annual_30", viewModel.viewState.value.plan?.sku)
+    }
+
+    @Test
+    fun aServerThatStopsAnsweringBacksOffAndThenSaysSo() = runTest(dispatcher) {
+        collection = StripeCollection.Unreachable
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        advanceTimeBy(POLL_INTERVAL_MILLIS * 8 + 1)
+
+        assertEquals(4, polls)
+        assertNull(viewModel.viewState.value.notice)
+
+        advanceTimeBy(MAX_BACKOFF_MILLIS * 4)
+
+        assertEquals(MAX_UNANSWERED_POLLS, polls)
+        assertEquals(Notice.Unavailable, viewModel.viewState.value.notice)
+        assertFalse(viewModel.viewState.value.busy)
+    }
+
+    @Test
+    fun aPollThatAnswersAgainStartsTheBackoffOver() = runTest(dispatcher) {
+        collections.add(StripeCollection.Unreachable)
+        collections.add(StripeCollection.Unreachable)
+        collections.add(StripeCollection.Pending)
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        advanceTimeBy(POLL_INTERVAL_MILLIS * 5 + 1)
+
+        assertEquals(4, polls)
+    }
+
+    @Test
+    fun aDeviceThatHasBoughtBeforeIsAKnownCustomer() = runTest(dispatcher) {
+        knownCustomer = true
+        val viewModel = viewModel()
+
+        runCurrent()
+
+        assertTrue(viewModel.viewState.value.knownCustomer)
+    }
+
+    @Test
+    fun aSubscriptionCollectedAtTheTillIsNotRepriced() = runTest(dispatcher) {
+        checkout = StripeCheckout.Collected(StripeRestoreOutcome.Restored)
+        plan = null
+        val viewModel = viewModel()
+        runCurrent()
+        plan = StripePlan("annual_30")
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertTrue(changes.isEmpty())
+        assertNull(viewModel.viewState.value.notice)
+        assertNull(viewModel.viewState.value.checkoutUrl)
+        assertEquals("annual_30", viewModel.viewState.value.plan?.sku)
+    }
+
+    @Test
+    fun aCollectedSubscriptionBelowTheFloorStillAsksForAnUpgrade() = runTest(dispatcher) {
+        checkout = StripeCheckout.Collected(StripeRestoreOutcome.NeedsUpgrade)
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(Notice.NeedsUpgrade, viewModel.viewState.value.notice)
+    }
+
+    @Test
     fun aPlanThatTurnsOutNotToExistIsBoughtInstead() = runTest(dispatcher) {
         plan = StripePlan("annual_01")
         change = StripeChange.NotLinked
@@ -573,7 +745,6 @@ class StripeCheckoutViewModelTest {
     fun mapsTheOtherPlanChangeFailures() = runTest(dispatcher) {
         listOf(
             StripeChange.UnknownPrice to Notice.Failed,
-            StripeChange.Unavailable to Notice.Unavailable,
             StripeChange.RateLimited to Notice.RateLimited,
             StripeChange.Failed to Notice.Failed,
         ).forEach { (refusal, expected) ->
@@ -590,6 +761,264 @@ class StripeCheckoutViewModelTest {
             assertEquals(expected, viewModel.viewState.value.notice)
             assertFalse(viewModel.viewState.value.busy)
         }
+    }
+
+    @Test
+    fun aChangeStripeCouldNotBeAskedAboutIsSentAgain() = runTest(dispatcher) {
+        plan = StripePlan("annual_01")
+        change = StripeChange.Unavailable
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+        viewModel.confirmChange()
+        runCurrent()
+
+        assertEquals(Notice.ChangeUnavailable, viewModel.viewState.value.notice)
+
+        change = StripeChange.Changed(entitles = true)
+        viewModel.retryChange()
+        runCurrent()
+
+        assertEquals(listOf(offer, offer), changes)
+        assertNull(viewModel.viewState.value.notice)
+    }
+
+    @Test
+    fun aRefusedCardIsToldApartFromAnOutage() = runTest(dispatcher) {
+        plan = StripePlan("annual_01")
+        change = StripeChange.CardDeclined
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+        viewModel.confirmChange()
+        runCurrent()
+
+        assertEquals(Notice.CardDeclined, viewModel.viewState.value.notice)
+
+        change = StripeChange.Changed(entitles = true)
+        viewModel.retryChange()
+        runCurrent()
+
+        assertEquals(listOf(offer, offer), changes)
+        assertNull(viewModel.viewState.value.notice)
+    }
+
+    @Test
+    fun aDismissedRetryableNoticeLeavesNothingToRetry() = runTest(dispatcher) {
+        plan = StripePlan("annual_01")
+        change = StripeChange.Unavailable
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+        viewModel.confirmChange()
+        runCurrent()
+        viewModel.dismissNotice()
+        viewModel.retryChange()
+        runCurrent()
+
+        assertEquals(listOf(offer), changes)
+    }
+
+    @Test
+    fun aChangeThatTookBackACancellationLeavesTheScreenLikeAnyOtherChange() = runTest(dispatcher) {
+        plan = StripePlan("annual_01")
+        change = StripeChange.Changed(entitles = true, resumed = true)
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+        viewModel.confirmChange()
+        runCurrent()
+
+        assertNull(viewModel.viewState.value.notice)
+        assertTrue(viewModel.viewState.value.planChanged)
+    }
+
+    @Test
+    fun aCloudTierIsSoldToAnAccountAnotherProviderPaysForSoTheyCanMoveToACard() =
+        runTest(dispatcher) {
+            coverage = ForeignCoverage(covered = true, source = UnlockSource.GOOGLE_PLAY)
+            val viewModel = viewModel()
+            runCurrent()
+
+            viewModel.select(offer)
+            runCurrent()
+
+            assertEquals(1, requestedCheckouts)
+            assertNull(viewModel.viewState.value.notice)
+        }
+
+    @Test
+    fun theProviderThatPaysIsCarriedForTheWarningTheCardShows() = runTest(dispatcher) {
+        coverage = ForeignCoverage(covered = true, source = UnlockSource.GOOGLE_PLAY)
+        val viewModel = viewModel()
+        runCurrent()
+
+        assertTrue(viewModel.viewState.value.coveredElsewhere)
+        assertEquals(UnlockSource.GOOGLE_PLAY, viewModel.viewState.value.coveredBy)
+    }
+
+    @Test
+    fun aSupporterRungIsStillSoldToAnAccountAnotherProviderPaysFor() = runTest(dispatcher) {
+        coverage = ForeignCoverage(covered = true, source = UnlockSource.GOOGLE_PLAY)
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(supportOffer)
+        runCurrent()
+
+        assertEquals(1, requestedCheckouts)
+    }
+
+    @Test
+    fun aCustomerOnAnotherAccountIsNotAPlanChange() = runTest(dispatcher) {
+        checkout = StripeCheckout.AccountInUse("a***@example.com")
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(Notice.AccountInUse("a***@example.com"), viewModel.viewState.value.notice)
+        assertTrue(changes.isEmpty())
+        assertNull(viewModel.viewState.value.busySku)
+    }
+
+    @Test
+    fun anAccountLinkedToAnotherCustomerIsNotSentRoundTheHouses() = runTest(dispatcher) {
+        checkout = StripeCheckout.AccountLinkConflict
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(Notice.AccountLinkConflict, viewModel.viewState.value.notice)
+        assertTrue(changes.isEmpty())
+        assertEquals(1, requestedCheckouts)
+    }
+
+    @Test
+    fun aRefusalOnlyARestoreCanRepairOffersOne() = runTest(dispatcher) {
+        checkout = StripeCheckout.RestoreRequired
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(Notice.RestoreRequired, viewModel.viewState.value.notice)
+        assertFalse(viewModel.viewState.value.busy)
+    }
+
+    @Test
+    fun aRefusedSaleTheServerThenKnowsNoSubscriptionForStopsThere() = runTest(dispatcher) {
+        checkout = StripeCheckout.SubscriptionExists(product = "annual_01")
+        change = StripeChange.NotLinked
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(1, requestedCheckouts)
+        assertEquals(listOf(offer), changes)
+        assertEquals(Notice.Failed, viewModel.viewState.value.notice)
+    }
+
+    @Test
+    fun aSubscriptionThatHasStoppedCoveringIsSoldAgainRatherThanRepriced() = runTest(dispatcher) {
+        plan = StripePlan(
+            sku = "annual_01",
+            terms = PurchaseTerms(status = "canceled"),
+            covered = false,
+        )
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(1, requestedCheckouts)
+        assertTrue(changes.isEmpty())
+        assertNull(viewModel.viewState.value.confirmChange)
+    }
+
+    @Test
+    fun aCancelledCloudRowInsideItsGraceIsStillSoldTo() = runTest(dispatcher) {
+        plan = StripePlan(
+            sku = "monthly_03",
+            terms = PurchaseTerms(status = "canceled"),
+            covered = true,
+        )
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(1, requestedCheckouts)
+        assertTrue(changes.isEmpty())
+        assertNull(viewModel.viewState.value.notice)
+    }
+
+    @Test
+    fun aSupporterRungStripeHasStoppedBillingIsSoldTo() = runTest(dispatcher) {
+        plan = StripePlan(
+            sku = "annual_01",
+            terms = PurchaseTerms(status = "canceled"),
+            covered = true,
+        )
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(1, requestedCheckouts)
+        assertTrue(changes.isEmpty())
+        assertNull(viewModel.viewState.value.notice)
+    }
+
+    @Test
+    fun aSubscriptionCancelledForTheEndOfItsPeriodIsRepriced() = runTest(dispatcher) {
+        plan = StripePlan(
+            sku = "annual_01",
+            terms = PurchaseTerms(status = "active", cancelAtPeriodEnd = true),
+            covered = true,
+        )
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(offer, viewModel.viewState.value.confirmChange?.price)
+        assertEquals(0, requestedCheckouts)
+    }
+
+    @Test
+    fun aSubscriptionStripeIsStillBillingIsRepriced() = runTest(dispatcher) {
+        plan = StripePlan(
+            sku = "annual_01",
+            terms = PurchaseTerms(status = "past_due"),
+            covered = true,
+        )
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(offer, viewModel.viewState.value.confirmChange?.price)
+        assertEquals(0, requestedCheckouts)
     }
 
     @Test
@@ -630,6 +1059,352 @@ class StripeCheckoutViewModelTest {
 
         assertNull(viewModel.viewState.value.notice)
         assertFalse(viewModel.viewState.value.busy)
+    }
+
+    @Test
+    fun aCheckoutThatReachedTheBrowserIsLogged() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                mapOf(
+                    AnalyticsEvents.PARAM_SKU to "annual_30",
+                    AnalyticsEvents.PARAM_PERIOD to AnalyticsEvents.PERIOD_ANNUAL,
+                )
+            ),
+            logged(AnalyticsEvents.CHECKOUT_STARTED),
+        )
+    }
+
+    @Test
+    fun aMonthlyPriceIsLoggedAsMonthly() = runTest(dispatcher) {
+        val monthly = BillingOption(
+            priceId = "pri_m",
+            sku = "monthly_03",
+            amountCents = 299,
+            interval = BillingOption.INTERVAL_MONTH,
+            entitles = true,
+        )
+        prices = listOf(monthly)
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(monthly)
+        runCurrent()
+
+        assertEquals(
+            AnalyticsEvents.PERIOD_MONTHLY,
+            logged(AnalyticsEvents.CHECKOUT_STARTED).single()[AnalyticsEvents.PARAM_PERIOD],
+        )
+    }
+
+    @Test
+    fun everyCheckoutRefusalIsLoggedWithItsReason() = runTest(dispatcher) {
+        listOf(
+            StripeCheckout.RateLimited to AnalyticsEvents.Checkout.RATE_LIMITED,
+            StripeCheckout.Unavailable to AnalyticsEvents.Checkout.UNAVAILABLE,
+            StripeCheckout.UnknownPrice to AnalyticsEvents.Checkout.UNKNOWN_PRICE,
+            StripeCheckout.Failed to AnalyticsEvents.Checkout.FAILED,
+            StripeCheckout.RestoreRequired to AnalyticsEvents.Checkout.RESTORE_REQUIRED,
+            StripeCheckout.AccountLinkConflict to AnalyticsEvents.Checkout.ACCOUNT_LINK_CONFLICT,
+            StripeCheckout.AccountInUse("b**@e**.com") to AnalyticsEvents.Checkout.ACCOUNT_IN_USE,
+        ).forEach { (refusal, reason) ->
+            events.clear()
+            checkout = refusal
+            val viewModel = viewModel()
+            runCurrent()
+
+            viewModel.select(offer)
+            runCurrent()
+
+            assertEquals(
+                mapOf(
+                    AnalyticsEvents.PARAM_SKU to "annual_30",
+                    AnalyticsEvents.PARAM_REASON to reason,
+                ),
+                logged(AnalyticsEvents.CHECKOUT_ERROR).single(),
+            )
+            assertTrue(logged(AnalyticsEvents.CHECKOUT_STARTED).isEmpty())
+        }
+    }
+
+    @Test
+    fun aCollectedCheckoutIsLoggedWithWhatItLeftBehind() = runTest(dispatcher) {
+        collections.add(StripeCollection.Collected(StripeRestoreOutcome.Restored))
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        advanceTimeBy(POLL_INTERVAL_MILLIS + 1)
+
+        assertEquals(
+            listOf(
+                mapOf(
+                    AnalyticsEvents.PARAM_SKU to "annual_30",
+                    AnalyticsEvents.PARAM_RESULT to AnalyticsEvents.Checkout.RESTORED,
+                )
+            ),
+            logged(AnalyticsEvents.CHECKOUT_COLLECTED),
+        )
+    }
+
+    @Test
+    fun aCollectionBelowTheCloudFloorIsLoggedAsNeedingAnUpgrade() = runTest(dispatcher) {
+        collections.add(StripeCollection.Collected(StripeRestoreOutcome.NeedsUpgrade))
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        advanceTimeBy(POLL_INTERVAL_MILLIS + 1)
+
+        assertEquals(
+            AnalyticsEvents.Checkout.NEEDS_UPGRADE,
+            logged(AnalyticsEvents.CHECKOUT_COLLECTED).single()[AnalyticsEvents.PARAM_RESULT],
+        )
+    }
+
+    @Test
+    fun aReceiptThatWouldNotEncryptIsLoggedAsSuch() = runTest(dispatcher) {
+        collections.add(
+            StripeCollection.Collected(StripeRestoreOutcome.StorageFailed(encryptionFailed = true))
+        )
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        advanceTimeBy(POLL_INTERVAL_MILLIS + 1)
+
+        assertEquals(
+            AnalyticsEvents.Checkout.ENCRYPTION_FAILED,
+            logged(AnalyticsEvents.CHECKOUT_COLLECTED).single()[AnalyticsEvents.PARAM_RESULT],
+        )
+    }
+
+    @Test
+    fun aSubscriptionCollectedAtTheTillIsLoggedWithoutAStart() = runTest(dispatcher) {
+        checkout = StripeCheckout.Collected(StripeRestoreOutcome.Restored)
+        val viewModel = viewModel()
+        runCurrent()
+
+        viewModel.select(offer)
+        runCurrent()
+
+        assertEquals(
+            AnalyticsEvents.Checkout.RESTORED,
+            logged(AnalyticsEvents.CHECKOUT_COLLECTED).single()[AnalyticsEvents.PARAM_RESULT],
+        )
+        assertTrue(logged(AnalyticsEvents.CHECKOUT_STARTED).isEmpty())
+    }
+
+    @Test
+    fun aCodeThatRanOutIsLoggedAsExpired() = runTest(dispatcher) {
+        checkout = StripeCheckout.Started(
+            "c0de",
+            "https://pay.stripe.com/x",
+            expiresIn(POLL_INTERVAL_MILLIS * 3 + 1_000),
+        )
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        advanceTimeBy(POLL_INTERVAL_MILLIS * 6)
+
+        assertEquals(
+            AnalyticsEvents.Checkout.EXPIRED,
+            logged(AnalyticsEvents.CHECKOUT_ERROR).single()[AnalyticsEvents.PARAM_REASON],
+        )
+    }
+
+    @Test
+    fun aCodeSomethingElseAlreadyCollectedIsLoggedAsGone() = runTest(dispatcher) {
+        collections.add(StripeCollection.Gone)
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        advanceTimeBy(POLL_INTERVAL_MILLIS + 1)
+
+        assertEquals(
+            AnalyticsEvents.Checkout.GONE,
+            logged(AnalyticsEvents.CHECKOUT_ERROR).single()[AnalyticsEvents.PARAM_REASON],
+        )
+    }
+
+    @Test
+    fun aSubscriptionTheServerWontHonourIsLoggedAsInvalid() = runTest(dispatcher) {
+        collections.add(StripeCollection.SubscriptionInvalid)
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        advanceTimeBy(POLL_INTERVAL_MILLIS + 1)
+
+        assertEquals(
+            AnalyticsEvents.Checkout.SUBSCRIPTION_INVALID,
+            logged(AnalyticsEvents.CHECKOUT_ERROR).single()[AnalyticsEvents.PARAM_REASON],
+        )
+    }
+
+    @Test
+    fun aServerThatStopsAnsweringIsLoggedAsUnreachable() = runTest(dispatcher) {
+        collection = StripeCollection.Unreachable
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        advanceTimeBy(POLL_INTERVAL_MILLIS * 8 + 1)
+
+        assertTrue(logged(AnalyticsEvents.CHECKOUT_ERROR).isEmpty())
+
+        advanceTimeBy(MAX_BACKOFF_MILLIS * 4)
+
+        assertEquals(
+            AnalyticsEvents.Checkout.UNREACHABLE,
+            logged(AnalyticsEvents.CHECKOUT_ERROR).single()[AnalyticsEvents.PARAM_REASON],
+        )
+    }
+
+    @Test
+    fun walkingAwayFromTheBrowserIsLoggedAsAbandoned() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        viewModel.cancel()
+
+        assertEquals(
+            listOf(mapOf(AnalyticsEvents.PARAM_SKU to "annual_30")),
+            logged(AnalyticsEvents.CHECKOUT_ABANDONED),
+        )
+    }
+
+    @Test
+    fun aCheckoutThatAlreadySettledIsNotLoggedAsAbandoned() = runTest(dispatcher) {
+        collections.add(StripeCollection.Collected(StripeRestoreOutcome.Restored))
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+        advanceTimeBy(POLL_INTERVAL_MILLIS + 1)
+
+        viewModel.cancel()
+
+        assertTrue(logged(AnalyticsEvents.CHECKOUT_ABANDONED).isEmpty())
+    }
+
+    @Test
+    fun aPlanChangeIsLoggedWithItsResult() = runTest(dispatcher) {
+        plan = StripePlan("annual_01")
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        viewModel.confirmChange()
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                mapOf(
+                    AnalyticsEvents.PARAM_SKU to "annual_30",
+                    AnalyticsEvents.PARAM_PERIOD to AnalyticsEvents.PERIOD_ANNUAL,
+                    AnalyticsEvents.PARAM_RESULT to AnalyticsEvents.Checkout.CHANGED,
+                )
+            ),
+            logged(AnalyticsEvents.PLAN_CHANGE),
+        )
+    }
+
+    @Test
+    fun aResumedSubscriptionIsLoggedAsResumed() = runTest(dispatcher) {
+        plan = StripePlan(
+            sku = "annual_30",
+            terms = PurchaseTerms(status = "active", cancelAtPeriodEnd = true),
+        )
+        change = StripeChange.Changed(entitles = true, resumed = true)
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        viewModel.confirmChange()
+        runCurrent()
+
+        assertEquals(
+            AnalyticsEvents.Checkout.RESUMED,
+            logged(AnalyticsEvents.PLAN_CHANGE).single()[AnalyticsEvents.PARAM_RESULT],
+        )
+    }
+
+    @Test
+    fun aDeclinedCardIsLogged() = runTest(dispatcher) {
+        plan = StripePlan("annual_01")
+        change = StripeChange.CardDeclined
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        viewModel.confirmChange()
+        runCurrent()
+
+        assertEquals(
+            AnalyticsEvents.Checkout.CARD_DECLINED,
+            logged(AnalyticsEvents.PLAN_CHANGE).single()[AnalyticsEvents.PARAM_RESULT],
+        )
+    }
+
+    @Test
+    fun aDismissedPlanChangeIsLogged() = runTest(dispatcher) {
+        plan = StripePlan("annual_30")
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(supportOffer)
+        runCurrent()
+
+        viewModel.dismissChange()
+
+        assertEquals(
+            listOf(
+                mapOf(
+                    AnalyticsEvents.PARAM_SKU to "annual_01",
+                    AnalyticsEvents.PARAM_PERIOD to AnalyticsEvents.PERIOD_ANNUAL,
+                    AnalyticsEvents.PARAM_RESULT to AnalyticsEvents.Checkout.DISMISSED,
+                )
+            ),
+            logged(AnalyticsEvents.PLAN_CHANGE),
+        )
+    }
+
+    @Test
+    fun aPlanThatTurnsOutNotToExistIsLoggedAndThenSold() = runTest(dispatcher) {
+        plan = StripePlan("annual_01")
+        change = StripeChange.NotLinked
+        val viewModel = viewModel()
+        runCurrent()
+        viewModel.select(offer)
+        runCurrent()
+
+        viewModel.confirmChange()
+        runCurrent()
+
+        assertEquals(
+            AnalyticsEvents.Checkout.NOT_LINKED,
+            logged(AnalyticsEvents.PLAN_CHANGE).single()[AnalyticsEvents.PARAM_RESULT],
+        )
+        assertEquals(1, logged(AnalyticsEvents.CHECKOUT_STARTED).size)
     }
 
     private fun expiresIn(millis: Long) = DateTimeUtils2.currentTimeMillis() + millis

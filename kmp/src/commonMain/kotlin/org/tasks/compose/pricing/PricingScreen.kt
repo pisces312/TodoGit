@@ -38,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,8 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
-import org.tasks.billing.StripeCatalog
-import org.tasks.billing.StripePrice
+import org.tasks.billing.BillingCatalog
+import org.tasks.billing.BillingOption
+import org.tasks.billing.UnlockSource
 import tasks.kmp.generated.resources.*
 
 enum class PricingMode {
@@ -66,44 +68,73 @@ enum class PricingMode {
 
 private val CardShape = RoundedCornerShape(12.dp)
 
+private const val PRICE_UNKNOWN = "\u2014"
+
 data class StoreBilling(
-    val catalog: StripeCatalog = StripeCatalog(),
+    val catalog: BillingCatalog = BillingCatalog(),
     val loadingPrices: Boolean = false,
     val busySku: String? = null,
     val currentSku: String? = null,
+    val sellsCurrentSku: Boolean = false,
     val suggestedPrice: Int? = null,
-    val onSelect: (StripePrice) -> Unit,
+    val knownCustomer: Boolean = false,
+    val coveredElsewhere: Boolean = false,
+    val coveredBy: UnlockSource? = null,
+    val onSelect: (BillingOption) -> Unit,
 ) {
     val busy: Boolean get() = busySku != null
 
-    fun isBusy(price: StripePrice?): Boolean = price != null && busySku == price.sku
+    fun isBusy(price: BillingOption?): Boolean = price != null && busySku == price.sku
 
-    fun unavailable(price: StripePrice?): Boolean = !loadingPrices && price == null
+    fun unavailable(price: BillingOption?): Boolean = !loadingPrices && price == null
+
+    fun selectable(price: BillingOption?): Boolean =
+        !busy && (price == null || price.sku != currentSku || sellsCurrentSku)
+
+    fun warnCoveredElsewhere(price: BillingOption?): Boolean =
+        coveredElsewhere && !currentlyEntitled && price?.entitles == true
+
+    private val currentlyEntitled: Boolean
+        get() = catalog.price(currentSku)?.entitles == true
 }
 
-private val StripePrice?.trialNote: String?
-    @Composable get() = this?.trialDays?.takeIf { it > 0 }?.let {
-        stringResource(Res.string.pricing_free_trial, it)
+@Composable
+private fun BillingOption?.trialNote(store: StoreBilling?): String? =
+    if (store?.knownCustomer == true) {
+        null
+    } else {
+        this?.trialDays?.takeIf { it > 0 }?.let {
+            stringResource(Res.string.pricing_free_trial, it)
+        }
     }
 
 @Composable
-private fun StripePrice?.ctaLabel(): String = if (this == null) {
+private fun BillingOption?.ctaLabel(): String = if (this == null) {
     stringResource(Res.string.pricing_subscribe_google_play)
 } else {
     stringResource(
         Res.string.pricing_subscribe_for,
-        stringResource(
-            if (isMonthly) Res.string.price_per_month_with_currency
-            else Res.string.price_per_year_with_currency,
-            formattedPrice,
-        ),
+        intervalPrice(formattedPrice, isMonthly),
     )
 }
 
 @Composable
-private fun UnavailableNotice() {
+private fun RestoreFooter(onRestorePurchases: () -> Unit) {
+    TextButton(
+        onClick = onRestorePurchases,
+        modifier = Modifier.padding(top = 16.dp),
+    ) {
+        Text(stringResource(Res.string.restore_purchases))
+    }
+}
+
+@Composable
+private fun UnavailableNotice() = CtaNotice(stringResource(Res.string.error_billing_unavailable))
+
+@Composable
+private fun CtaNotice(text: String) {
     Text(
-        text = stringResource(Res.string.error_billing_unavailable),
+        text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
         textAlign = TextAlign.Center,
@@ -121,7 +152,7 @@ fun PricingScreen(
     onCloudSubscribeClick: () -> Unit = {},
     onNypSubscribeClick: () -> Unit = {},
     onBillingToggle: (isAnnual: Boolean) -> Unit = {},
-    showSupporterBanner: Boolean = false,
+    hasSupporterSubscription: Boolean = false,
     store: StoreBilling? = null,
 ) {
     Scaffold(
@@ -145,6 +176,9 @@ fun PricingScreen(
                 .padding(padding),
         ) {
             val showBoth = mode == PricingMode.BOTH
+            val cloudOnly = mode == PricingMode.CLOUD_ONLY
+            val showCloud = mode != PricingMode.NYP_ONLY
+            val showNyp = mode != PricingMode.CLOUD_ONLY
             val isWide = showBoth && maxWidth >= 840.dp
 
             Column(
@@ -154,7 +188,7 @@ fun PricingScreen(
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (showSupporterBanner) {
+                if (hasSupporterSubscription && cloudOnly) {
                     Card(
                         modifier = Modifier
                             .widthIn(max = 600.dp)
@@ -220,13 +254,17 @@ fun PricingScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (mode != PricingMode.NYP_ONLY) {
+                        if (showCloud) {
                             cloudCard(Modifier.fillMaxWidth())
                         }
-                        if (mode != PricingMode.CLOUD_ONLY) {
+                        if (showNyp) {
                             nameYourPriceCard(Modifier.fillMaxWidth())
                         }
                     }
+                }
+
+                if (cloudOnly) {
+                    RestoreFooter(onRestorePurchases)
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -250,24 +288,31 @@ private fun CloudTierCard(
     TierCard(
         modifier = modifier,
         title = stringResource(Res.string.tasks_org_account),
-        price = price?.formattedPrice ?: stringResource(
-            if (isAnnual) Res.string.pricing_cloud_annual_total
-            else Res.string.pricing_cloud_monthly_price
-        ),
+        price = if (store == null) {
+            stringResource(
+                if (isAnnual) Res.string.pricing_cloud_annual_total
+                else Res.string.pricing_cloud_monthly_price
+            )
+        } else {
+            price?.formattedPrice
+        },
+        loading = store?.loadingPrices == true,
         priceSuffix = stringResource(
             if (isAnnual) Res.string.price_per_year_with_currency
             else Res.string.price_per_month_with_currency,
             "",
         ).trim(),
-        billingNote = if (isAnnual)
-            stringResource(
-                Res.string.pricing_cloud_annual_per_month,
+        billingNote = if (isAnnual) {
+            val perMonth = if (store == null) {
+                stringResource(Res.string.pricing_cloud_annual_price)
+            } else {
                 price?.formattedMonthlyPrice
-                    ?: stringResource(Res.string.pricing_cloud_annual_price),
-            )
-        else
-            stringResource(Res.string.pricing_cloud_monthly_note),
-        trialNote = price.trialNote,
+            }
+            perMonth?.let { stringResource(Res.string.pricing_cloud_annual_per_month, it) }
+        } else {
+            stringResource(Res.string.pricing_cloud_monthly_note)
+        },
+        trialNote = price.trialNote(store),
         description = stringResource(Res.string.pricing_cloud_description),
         features = listOf(
             stringResource(Res.string.pricing_cloud_feature_1),
@@ -279,11 +324,14 @@ private fun CloudTierCard(
             if (store?.unavailable(price) == true) {
                 UnavailableNotice()
             } else {
+                if (store?.warnCoveredElsewhere(price) == true) {
+                    CtaNotice(coveredElsewhereMessage(store.coveredBy))
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 PurchaseButton(
                     label = price.ctaLabel(),
                     busy = store?.loadingPrices == true || store?.isBusy(price) == true,
-                    enabled = store == null ||
-                        (!store.busy && (price == null || price.sku != store.currentSku)),
+                    enabled = store == null || store.selectable(price),
                     onClick = {
                         onCtaClick()
                         if (price != null) store?.onSelect(price)
@@ -321,12 +369,17 @@ private fun NameYourPriceTierCard(
     TierCard(
         modifier = modifier,
         title = stringResource(Res.string.supporter),
-        price = stringResource(
-            Res.string.pricing_from,
-            cheapestRung?.formattedPrice ?: stringResource(Res.string.pricing_nyp_min_price),
-        ),
+        price = if (store == null) {
+            stringResource(
+                Res.string.pricing_from,
+                stringResource(Res.string.pricing_nyp_min_price),
+            )
+        } else {
+            cheapestRung?.formattedPrice?.let { stringResource(Res.string.pricing_from, it) }
+        },
+        loading = store?.loadingPrices == true,
         priceSuffix = stringResource(Res.string.price_per_year_with_currency, "").trim(),
-        trialNote = cheapestRung.trialNote,
+        trialNote = cheapestRung.trialNote(store),
         description = stringResource(Res.string.pricing_nyp_description),
         features = listOf(
             stringResource(Res.string.pricing_nyp_feature_1),
@@ -359,7 +412,7 @@ private fun NameYourPriceTierCard(
 @Composable
 private fun NameYourPricePicker(
     store: StoreBilling,
-    rungs: List<StripePrice>,
+    rungs: List<BillingOption>,
     onCtaClick: () -> Unit,
 ) {
     var sliderPosition by rememberSaveable {
@@ -396,7 +449,7 @@ private fun NameYourPricePicker(
                     annual
                 },
                 busy = store.isBusy(card),
-                enabled = !store.busy,
+                enabled = store.selectable(card),
                 onClick = {
                     onCtaClick()
                     store.onSelect(card)
@@ -410,7 +463,7 @@ private fun NameYourPricePicker(
                         monthly.formattedPrice,
                     ),
                     busy = store.isBusy(monthly),
-                    enabled = !store.busy,
+                    enabled = store.selectable(monthly),
                     onClick = {
                         onCtaClick()
                         store.onSelect(monthly)
@@ -450,8 +503,9 @@ private fun PurchaseButton(
 @Composable
 private fun TierCard(
     title: String,
-    price: String,
+    price: String?,
     priceSuffix: String,
+    loading: Boolean = false,
     description: String,
     features: List<String>,
     cta: @Composable () -> Unit,
@@ -469,6 +523,7 @@ private fun TierCard(
             title = title,
             price = price,
             priceSuffix = priceSuffix,
+            loading = loading,
             billingNote = billingNote,
             trialNote = trialNote,
             billingToggle = billingToggle,
@@ -531,8 +586,9 @@ private fun TierCard(
 @Composable
 private fun TierCardContent(
     title: String,
-    price: String,
+    price: String?,
     priceSuffix: String,
+    loading: Boolean,
     billingNote: String?,
     trialNote: String?,
     billingToggle: @Composable (() -> Unit)?,
@@ -565,12 +621,26 @@ private fun TierCardContent(
         Row(
             horizontalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = price,
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.alignByBaseline(),
-            )
+            when {
+                price != null -> Text(
+                    text = price,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                loading -> PriceShimmer(
+                    sample = PRICE_SAMPLE,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                else -> Text(
+                    text = PRICE_UNKNOWN,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = priceSuffix,
@@ -585,6 +655,12 @@ private fun TierCardContent(
                 text = billingNote,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        } else if (loading) {
+            PriceShimmer(
+                sample = PRICE_NOTE_SAMPLE,
+                style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
