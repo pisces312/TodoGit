@@ -468,6 +468,16 @@ class TaskEditViewModel @Inject constructor(
         discard()
     }
 
+    /** Fork: delete every completed descendant of this task in one shot. */
+    suspend fun deleteCompletedSubtasks() {
+        val completedIds = taskDao.fetch(taskDao.getChildren(task.id))
+            .filter { it.isCompleted }
+            .map { it.id }
+        if (completedIds.isNotEmpty()) {
+            taskDeleter.markDeleted(completedIds)
+        }
+    }
+
     suspend fun discard() {
         if (_viewState.value.isNew) {
             timerPlugin.stopTimer(task)

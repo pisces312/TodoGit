@@ -17,6 +17,7 @@ object TasksIcons {
     const val EDIT = "edit"
     const val WARNING = "warning"
     const val DELETE = "delete"
+    const val DELETE_SWEEP = "delete_sweep"
     const val NOTIFICATIONS = "notifications"
     const val PENDING_ACTIONS = "pending_actions"
     const val KEYBOARD_ARROW_UP = "keyboard_arrow_up"

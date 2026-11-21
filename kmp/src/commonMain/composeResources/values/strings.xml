@@ -731,4 +731,6 @@
     <string name="reset_trusted_certificates">Reset trusted certificates</string>
     <string name="reset_trusted_certificates_summary">Forget certificates and certificate authorities you accepted for servers</string>
     <string name="trusted_certificates_reset">Trusted certificates reset</string>
+    <string name="delete_completed_subtasks">Delete all completed subtasks</string>
+    <string name="delete_completed_subtasks_confirmation">Delete all completed subtasks? Descendants of deleted subtasks will also be deleted. This cannot be undone.</string>
 </resources>

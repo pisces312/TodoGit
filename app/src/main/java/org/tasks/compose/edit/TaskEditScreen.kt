@@ -56,9 +56,11 @@ import org.tasks.R
 import org.tasks.compose.BeastModeBanner
 import org.tasks.compose.FilterSelectionActivity.Companion.EXTRA_FILTER
 import org.tasks.compose.FilterSelectionActivity.Companion.launch
+import org.tasks.compose.PlatformBackHandler
 import org.tasks.compose.pickers.DueDatePickerSheet
 import org.tasks.compose.pickers.dueDateFromSelection
 import org.tasks.compose.pickers.dueDateToSelection
+import org.tasks.compose.settings.ConfirmDialog
 import org.tasks.data.entity.Alarm
 import org.tasks.data.entity.UserActivity
 import org.tasks.dialogs.Linkify
@@ -85,8 +87,12 @@ import org.tasks.ui.TaskEditViewModel.Companion.TAG_PRIORITY
 import org.tasks.ui.TaskEditViewModel.Companion.TAG_TITLE
 import org.tasks.utility.copyToClipboard
 import tasks.kmp.generated.resources.Res
+import tasks.kmp.generated.resources.cancel
+import tasks.kmp.generated.resources.delete_completed_subtasks
+import tasks.kmp.generated.resources.delete_completed_subtasks_confirmation
 import tasks.kmp.generated.resources.delete_task
 import tasks.kmp.generated.resources.menu_discard_changes
+import tasks.kmp.generated.resources.ok
 import timber.log.Timber
 import java.util.Locale
 
@@ -99,6 +105,7 @@ fun TaskEditScreen(
     save: () -> Unit,
     discard: () -> Unit,
     delete: () -> Unit,
+    deleteCompletedSubtasks: () -> Unit,
     dismissBeastMode: () -> Unit,
     deleteComment: (UserActivity) -> Unit,
     onClickRepeat: () -> Unit,
@@ -114,6 +121,7 @@ fun TaskEditScreen(
     var showDueDatePicker by rememberSaveable { mutableStateOf(false) }
     var showDiscardConfirmation by rememberSaveable { mutableStateOf(false) }
     var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
+    var showDeleteCompletedConfirmation by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(Unit) {
         val activity = context.findActivity()
         if (atLeastOreoMR1() && viewState.showEditScreenWithoutUnlock) {
@@ -136,6 +144,10 @@ fun TaskEditScreen(
     }
     val requestDelete = {
         val prompt = { showDeleteConfirmation = true }
+        context.findActivity()?.hideKeyboardThen(prompt) ?: prompt()
+    }
+    val requestDeleteCompleted = {
+        val prompt = { showDeleteCompletedConfirmation = true }
         context.findActivity()?.hideKeyboardThen(prompt) ?: prompt()
     }
     val onBackPressed = {
@@ -181,6 +193,14 @@ fun TaskEditScreen(
                         return@TopAppBar
                     }
                     if (!viewState.isNew) {
+                        IconButton(onClick = { requestDeleteCompleted() }) {
+                            SymbolIcon(
+                                name = TasksIcons.DELETE_SWEEP,
+                                contentDescription = org.jetbrains.compose.resources.stringResource(
+                                    Res.string.delete_completed_subtasks
+                                ),
+                            )
+                        }
                         IconButton(onClick = { requestDelete() }) {
                             SymbolIcon(
                                 name = TasksIcons.DELETE,
@@ -396,6 +416,21 @@ fun TaskEditScreen(
                     delete()
                 },
                 onDismiss = { showDeleteConfirmation = false },
+            )
+        }
+        if (showDeleteCompletedConfirmation) {
+            PlatformBackHandler(enabled = true, onBack = { showDeleteCompletedConfirmation = false })
+            ConfirmDialog(
+                text = org.jetbrains.compose.resources.stringResource(
+                    Res.string.delete_completed_subtasks_confirmation
+                ),
+                confirmText = org.jetbrains.compose.resources.stringResource(Res.string.ok),
+                dismissText = org.jetbrains.compose.resources.stringResource(Res.string.cancel),
+                onConfirm = {
+                    showDeleteCompletedConfirmation = false
+                    deleteCompletedSubtasks()
+                },
+                onDismiss = { showDeleteCompletedConfirmation = false },
             )
         }
     }

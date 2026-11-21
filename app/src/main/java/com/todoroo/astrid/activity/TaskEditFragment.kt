@@ -107,6 +107,12 @@ class TaskEditFragment : Fragment() {
                         clearTask()
                     }
                 },
+                deleteCompletedSubtasks = {
+                    keyboard?.hide()
+                    lifecycleScope.launch {
+                        editViewModel.deleteCompletedSubtasks()
+                    }
+                },
                 dismissBeastMode = { editViewModel.hideBeastModeHint(click = false) },
                 deleteComment = {
                     lifecycleScope.launch {
