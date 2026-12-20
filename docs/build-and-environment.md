@@ -12,6 +12,7 @@ app/build/outputs/apk/generic/release/app-generic-arm64-v8a-release.apk
 
 - `generic`：无 Google 服务（不含 GMS / Play billing / Google Tasks 登录）。
 - 不要"顺手"构建其它 ABI；只有用户明确要求时才构建。
+- 本地构建并校验签名后，将 APK 上传到对应 Git 标签的 GitHub Release。
 
 ## `build.sh`
 
@@ -46,12 +47,12 @@ app/build/outputs/apk/generic/release/app-generic-arm64-v8a-release.apk
 # 测试
 ./gradlew test                                     # 单元测试
 ./gradlew testDebugUnitTest                        # 单元测试（debug）
-./gradlew :kmp:testDebugUnitTest                   # kmp 的 androidUnitTest（CI 也跑）
+./gradlew :kmp:testDebugUnitTest                   # kmp 的 androidUnitTest
 ./gradlew connectedDebugAndroidTest                # 仪器测试（需模拟器）
 ./gradlew testDebugUnitTest --tests "*.TaskTest"   # 单个测试类
 
 # Lint
-./gradlew lint                                     # 配置见 app/lint.xml
+./gradlew :app:lintGenericDebug -PbuildAbi=arm64-v8a  # 配置见 app/lint.xml
 ```
 
 `-PbuildAbi=<abi>` 只构建单个 ABI（更快）；省略则构建全部。
@@ -109,9 +110,8 @@ tasks_mapbox_key_debug="<key>"
 2. `-Pandroid.testInstrumentationRunnerArguments.class=A,B` 实测**只跑第一个类**；
    要跑多个类就分多次运行，或改用 package 过滤。
 
-## 本地与 CI 的换行差异
+## Windows 工作副本的换行
 
-本机工作副本有大量 `i/lf w/crlf` 文件（早期 `core.autocrlf=true` 遗留），换行敏感的测试会在
-本地假失败而 CI 是绿的。修法是 `rm <file> && git checkout -- <file>`（单独 `checkout --` 无效）；
-不必批量转换，`core.autocrlf=input` 在提交时会归一。详见
+本机工作副本有较早的 `core.autocrlf=true` 设置留下的 `i/lf w/crlf` 文件，可能导致依赖 LF
+换行的测试失败。遇到这类问题时，确认文件没有本地修改后，将受影响的文件恢复为 LF。详见
 `docs/upstream-sync-2026-10-19.md` 9.6。

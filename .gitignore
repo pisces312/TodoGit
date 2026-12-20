@@ -10,7 +10,6 @@ build/
 local.properties
 Thumbs.db
 /captures/
-/fastlane/report.xml
 /compose-metrics/
 
 tasks-release.jks

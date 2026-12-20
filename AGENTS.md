@@ -10,8 +10,7 @@ fork 定制：Git 同步（JGit + mwiede jsch）、设置导出/导入、debug �
 ABI splits、环境变量签名。**2026-11-21 决策：不再接收上游修改，改为独立项目、问题用 AI 自修复**；
 改名/改包名/去账户功能的方案见 `D:\workspace\design\TodoGit\todogit-independent-plan.md`，
 独立化改动在 `todogit-independent` 分支实现，随后合入 `main`。
-CI 由 `.github/workflows/fork-check.yml` 在 push 到 main 时触发，调用本仓库 `check.yml`
-（lint / app 与 data、kmp 单测 / Android 仪器测试）；正式版仍走本机 `./build.sh`。
+构建和测试在本机运行。正式版通过 `./build.sh` 生成签名 APK，再随对应 Git 标签发布到 GitHub Releases。
 
 **私有文档目录**：本项目设计/方案/调研等私有文档统一存放 `D:\workspace\design\TodoGit\`
 （与其他项目一致，按项目名建目录），不放进本仓库。
@@ -22,7 +21,7 @@ CI 由 `.github/workflows/fork-check.yml` 在 push 到 main 时触发，调用�
 ./build.sh                                          # 正式版：release generic arm64-v8a（默认）
 ./gradlew :app:compileGenericDebugKotlin -PbuildAbi=arm64-v8a   # 编译校验（快）
 ./gradlew :app:testGenericDebugUnitTest             # 单元测试
-./gradlew lint                                      # Lint（app/lint.xml）
+./gradlew :app:lintGenericDebug -PbuildAbi=arm64-v8a   # Lint（app/lint.xml）
 ```
 
 `build.sh` 在 Windows 上必须用 Git Bash（`D:\dev\git\bin\bash.exe`），不能用 WSL 的 bash。
