@@ -1,1 +1,0 @@
-Free Android task lists with Git sync. No app account required.
