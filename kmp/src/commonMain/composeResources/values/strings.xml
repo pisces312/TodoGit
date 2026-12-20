@@ -190,6 +190,12 @@
     <string name="preferences_advanced">Advanced</string>
     <string name="debug">Debug</string>
     <string name="about">About</string>
+    <string name="about_source_code">TodoGit source code</string>
+    <string name="about_source_summary">Adapted and independently maintained by pisces312</string>
+    <string name="about_upstream_summary">Original project by Alex Baker and contributors, based on Astrid</string>
+    <string name="about_gpl_summary">GNU General Public License v3.0. This software comes without warranty.</string>
+    <string name="about_notice">Copyright and modification notices</string>
+    <string name="about_git_sync_licenses">Git sync licenses</string>
     <string name="widget_settings">Widget settings</string>
     <string name="mcp_server_summary">Let AI assistants on this computer read and manage your data</string>
     <string name="mcp_server_enable">Serve your data over MCP</string>

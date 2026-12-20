@@ -161,6 +161,12 @@
     <string name="backup_BPr_header">备份</string>
     <string name="preferences_advanced">高级</string>
     <string name="about">关于</string>
+    <string name="about_source_code">TodoGit 源码</string>
+    <string name="about_source_summary">由 pisces312 修改并独立维护</string>
+    <string name="about_upstream_summary">由 Alex Baker 和贡献者开发，源自 Astrid</string>
+    <string name="about_gpl_summary">GNU 通用公共许可证第 3 版。本软件不提供担保。</string>
+    <string name="about_notice">版权与修改声明</string>
+    <string name="about_git_sync_licenses">Git 同步组件许可</string>
     <string name="widget_settings">插件设置</string>
     <plurals name="task_count">
         <item quantity="other">%1$d 个任务</item>

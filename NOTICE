@@ -3,14 +3,22 @@
 This project is a modified version of Tasks.org, which is licensed under the
 GNU General Public License v3.0 (see LICENSE).
 
-Original work: Tasks.org (https://tasks.org), copyright of its respective authors.
+Original work: Tasks.org, copyright Alex Baker and Tasks.org contributors.
+Upstream source: https://github.com/tasks/tasks
+Tasks.org is based on the open-source Astrid Android app, with portions
+copyright (c) 2012 Todoroo Inc. Source files retain their original notices.
+
+TodoGit source: https://github.com/pisces312/tasks
+TodoGit is distributed under GPL-3.0 and comes without warranty.
 
 Modifications by pisces312, beginning 2026-11-21:
   - Renamed the application from "Tasks" to "TodoGit"
   - Changed the application ID from org.tasks to com.pisces312.todogit
-  - Removed cloud account, subscription and remote sync features
+  - Removed built-in cloud account, subscription and cloud sync features
   - Removed Firebase, PostHog and OAuth integrations
   - Replaced the launcher icon
+
+TodoGit also carries forward the fork's Git sync and settings export/import.
 
 TodoGit is an independent fork and is not affiliated with or endorsed by Tasks.org.
 The Tasks.org name and trademarks are not used to promote this build.
@@ -18,6 +26,9 @@ The Tasks.org name and trademarks are not used to promote this build.
 Third-party components:
   - cert4android, licensed under the Mozilla Public License 2.0 (MPL-2.0);
     copyright bitfire web engineering and contributors. See cert4android/LICENSE.
-  - Portions of the CalDAV code under kmp/ are derived from ical4android (MPL-2.0),
-    copyright ical4android contributors (https://github.com/bitfireAT/ical4android).
-  - Source files retain their original copyright and license headers.
+  - ical4android, copyright Ricki Hirner and contributors, is used from the
+    Tasks.org fork under GPL-3.0: https://github.com/tasks/ical4android/tree/fcb0311ca7
+  - JGit and JGit SSH via JSch are licensed under the Eclipse Distribution License 1.0.
+  - The mwiede JSch fork uses a BSD-style license.
+  - The original JGit and JSch notices are in
+    kmp/src/commonMain/composeResources/files/git-sync-licenses.txt and in Settings → About.

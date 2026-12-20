@@ -162,9 +162,20 @@ kotlin.sourceSets.named("jvmMain") {
     kotlin.srcDir(generateJvmBuildConfig)
 }
 
+val prepareCommonComposeResources = tasks.register<Sync>("prepareCommonComposeResources") {
+    into(layout.buildDirectory.dir("generated/commonComposeResources"))
+    from(layout.projectDirectory.dir("src/commonMain/composeResources"))
+    into("files") {
+        from(rootProject.layout.projectDirectory.file("LICENSE")) { rename { "gpl-3.0.txt" } }
+        from(rootProject.layout.projectDirectory.file("NOTICE")) { rename { "notice.txt" } }
+        from(rootProject.layout.projectDirectory.file("cert4android/LICENSE")) { rename { "mpl-2.0.txt" } }
+    }
+}
+
 compose.resources {
     publicResClass = true
     generateResClass = always
+    customDirectory("commonMain", layout.dir(prepareCommonComposeResources.map { it.destinationDir }))
 }
 
 android {
