@@ -71,7 +71,7 @@ tasks-org-source 是开源任务/待办事项应用，基于已停更的 Astrid�
 - **配置**: `<external-path name="external_files" path="."/>`
 - **风险**: 暴露整个外部存储根目录，任何应用可通过 content:// URI 访问
 - **影响**: 中等。需要知道确切 URI 才能访问具体文件
-- **建议**: 收窄 path 到具体子目录（如 `Tasks` 或 `Android/data/org.tasks/`）
+- **建议**: 收窄 path 到具体子目录（如 `Tasks` 或 `Android/data/com.pisces312.todogit/`）
 
 ### 4.2 WidgetIconProvider exported=true
 

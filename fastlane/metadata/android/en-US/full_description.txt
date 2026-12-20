@@ -1,30 +1,23 @@
-Tasks is libre open-source software, based on the original source code from the popular Astrid Tasks & To Do List!
-
-Tasks can be used entirely offline, or synchronized with Google Tasks, CalDAV, or EteSync. It is your data, you should get to choose where it is stored!
+TodoGit is a local-first, open-source to-do app with built-in Git sync. Your tasks stay on your device, and you choose where they are backed up.
 
 * Nested subtasks with unlimited depth
 * Powerful repeating task options
-* End-to-end encryption with EteSync
-* List sharing available when synchronized with CalDAV or EteSync
-* Location-based arrival and departure notifications
-* Tag, filter, and search your tasks
-* Drag and drop manual sorting for Google Tasks
-* Customize your lists with different icons and colors
-* Hide tasks until a later date
-* Automatically add tasks to your calendar
-* Create new tasks and list reminders with Tasker
-* And much more!
+* Flexible reminders and recurring notifications
+* Tags, filters, and full-text search
+* Custom list icons and colors
+* Home-screen widgets
+* Add tasks and list reminders from Tasker
+* Settings export and import
+* Git-based backup and sync with any Git remote
+* Works completely offline; no account required
 
-Tasks respects your privacy!
-  - No advertisements
-  - No ad or location tracking
-  - Opt-out of crash reporting and anonymous statistics
-  - Developer has no access to your data under any circumstances
+TodoGit respects your privacy:
+- No advertisements
+- No subscription or paid tiers
+- No account sign-in required
+- No telemetry or tracking
+- Your data stays under your control
 
-In order to support development some features require a subscription
-  - 7-day free trial
-  - Choose your subscription price, starting at $1 per year
-
-Documentation available at https://tasks.org
-Source code available at https://github.com/tasks
-Contact support@tasks.org for help
+TodoGit is a modified fork of Tasks.org, licensed under GPL-3.0.
+Source code: https://github.com/pisces312/tasks
+License: https://github.com/pisces312/tasks/blob/main/LICENSE

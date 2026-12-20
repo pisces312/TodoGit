@@ -16,14 +16,14 @@ import androidx.lifecycle.lifecycleScope
 import com.todoroo.astrid.ui.TimeDurationControlSet
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
-import org.tasks.R
-import org.tasks.compose.edit.TimerRow
-import org.tasks.data.entity.Task
-import org.tasks.dialogs.DialogBuilder
-import org.tasks.extensions.Context.is24HourFormat
-import org.tasks.kmp.formatTime
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
-import org.tasks.ui.TaskEditControlFragment
+import com.pisces312.todogit.R
+import com.pisces312.todogit.compose.edit.TimerRow
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.dialogs.DialogBuilder
+import com.pisces312.todogit.extensions.Context.is24HourFormat
+import com.pisces312.todogit.kmp.formatTime
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.ui.TaskEditControlFragment
 import javax.inject.Inject
 
 /**

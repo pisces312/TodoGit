@@ -7,26 +7,26 @@ package com.todoroo.astrid.repeats
 
 import co.touchlab.kermit.Logger
 import com.todoroo.astrid.alarms.AlarmService
-import org.tasks.calendars.CalendarHelper
-import org.tasks.data.TaskSaver
-import org.tasks.data.createDueDate
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Alarm.Companion.TYPE_SNOOZE
-import org.tasks.data.entity.Task
-import org.tasks.data.entity.Task.RepeatFrom
-import org.tasks.data.setRecurrence
-import org.tasks.date.DateTimeUtils.newDateTime
-import org.tasks.repeats.ByDay
-import org.tasks.repeats.Frequency
-import org.tasks.repeats.Recur
-import org.tasks.repeats.Until
-import org.tasks.repeats.nextOccurrence
-import org.tasks.repeats.toDateTime
-import org.tasks.time.DateTime
-import org.tasks.time.ONE_HOUR
-import org.tasks.time.ONE_MINUTE
-import org.tasks.time.ONE_SECOND
-import org.tasks.time.ONE_WEEK
+import com.pisces312.todogit.calendars.CalendarHelper
+import com.pisces312.todogit.data.TaskSaver
+import com.pisces312.todogit.data.createDueDate
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_SNOOZE
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.entity.Task.RepeatFrom
+import com.pisces312.todogit.data.setRecurrence
+import com.pisces312.todogit.date.DateTimeUtils.newDateTime
+import com.pisces312.todogit.repeats.ByDay
+import com.pisces312.todogit.repeats.Frequency
+import com.pisces312.todogit.repeats.Recur
+import com.pisces312.todogit.repeats.Until
+import com.pisces312.todogit.repeats.nextOccurrence
+import com.pisces312.todogit.repeats.toDateTime
+import com.pisces312.todogit.time.DateTime
+import com.pisces312.todogit.time.ONE_HOUR
+import com.pisces312.todogit.time.ONE_MINUTE
+import com.pisces312.todogit.time.ONE_SECOND
+import com.pisces312.todogit.time.ONE_WEEK
 
 private const val TAG = "RepeatTaskHelper"
 

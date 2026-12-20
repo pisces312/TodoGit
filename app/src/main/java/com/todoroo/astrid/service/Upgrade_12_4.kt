@@ -2,14 +2,14 @@
 
 package com.todoroo.astrid.service
 
-import org.tasks.caldav.VtodoCache
-import org.tasks.caldav.iCalendar
-import org.tasks.caldav.iCalendar.Companion.reminders
-import org.tasks.data.CaldavTaskContainer
-import org.tasks.data.dao.AlarmDao
-import org.tasks.data.dao.DirtyDao
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.dao.UpgraderDao
+import com.pisces312.todogit.caldav.VtodoCache
+import com.pisces312.todogit.caldav.iCalendar
+import com.pisces312.todogit.caldav.iCalendar.Companion.reminders
+import com.pisces312.todogit.data.CaldavTaskContainer
+import com.pisces312.todogit.data.dao.AlarmDao
+import com.pisces312.todogit.data.dao.DirtyDao
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.dao.UpgraderDao
 import javax.inject.Inject
 
 class Upgrade_12_4 @Inject constructor(

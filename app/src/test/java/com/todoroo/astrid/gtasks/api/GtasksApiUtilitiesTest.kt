@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import org.tasks.googleapis.GtasksApiUtilities
+import com.pisces312.todogit.googleapis.GtasksApiUtilities
 import java.util.*
 
 class GtasksApiUtilitiesTest {
@@ -24,32 +24,32 @@ class GtasksApiUtilitiesTest {
 
     @Test
     fun testConvertUnixToGoogleCompletionTime() {
-        val now = org.tasks.time.DateTime(2014, 1, 8, 8, 53, 20, 109).millis
+        val now = com.pisces312.todogit.time.DateTime(2014, 1, 8, 8, 53, 20, 109).millis
         assertEquals(now, GtasksApiUtilities.unixTimeToGtasksCompletionTime(now)!!.value)
     }
 
     @Test
     fun testConvertGoogleCompletedTimeToUnixTime() {
-        val now = org.tasks.time.DateTime(2014, 1, 8, 8, 53, 20, 109).millis
+        val now = com.pisces312.todogit.time.DateTime(2014, 1, 8, 8, 53, 20, 109).millis
         val gtime = DateTime(now)
         assertEquals(now, GtasksApiUtilities.gtasksCompletedTimeToUnixTime(gtime))
     }
 
     @Test
     fun testConvertDueDateTimeToGoogleDueDate() {
-        val now = org.tasks.time.DateTime(2014, 1, 8, 8, 53, 20, 109)
+        val now = com.pisces312.todogit.time.DateTime(2014, 1, 8, 8, 53, 20, 109)
         assertEquals(
-                org.tasks.time.DateTime(2014, 1, 8, 0, 0, 0, 0, org.tasks.time.DateTime.UTC).millis,
+                com.pisces312.todogit.time.DateTime(2014, 1, 8, 0, 0, 0, 0, com.pisces312.todogit.time.DateTime.UTC).millis,
                 GtasksApiUtilities.unixTimeToGtasksDueDate(now.millis)!!.value)
     }
 
     @Test
     fun testConvertGoogleDueDateToUnixTime() {
         val googleDueDate = DateTime(
-                Date(org.tasks.time.DateTime(2014, 1, 8, 0, 0, 0, 0).millis),
+                Date(com.pisces312.todogit.time.DateTime(2014, 1, 8, 0, 0, 0, 0).millis),
                 TimeZone.getTimeZone("GMT"))
         assertEquals(
-                org.tasks.time.DateTime(2014, 1, 8, 6, 0, 0, 0).millis, GtasksApiUtilities.gtasksDueTimeToUnixTime(googleDueDate))
+                com.pisces312.todogit.time.DateTime(2014, 1, 8, 6, 0, 0, 0).millis, GtasksApiUtilities.gtasksDueTimeToUnixTime(googleDueDate))
     }
 
     @Test

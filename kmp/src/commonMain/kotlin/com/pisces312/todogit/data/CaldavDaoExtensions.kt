@@ -1,0 +1,75 @@
+package com.pisces312.todogit.data
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.pisces312.todogit.caldav.TasksAccountDataRepository
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.CaldavCalendar
+import com.pisces312.todogit.filters.CaldavFilter
+import com.pisces312.todogit.resources.getString
+import todogit.kmp.generated.resources.Res
+import todogit.kmp.generated.resources.default_list
+
+private val mutex = Mutex()
+
+suspend fun CaldavDao.getOrCreateDefaultListFilter(uuid: String?): CaldavFilter =
+    firstWritableListFilter(uuid)
+        ?: getLocalList().let {
+            CaldavFilter(calendar = it, account = getAccountByUuid(it.account!!)!!)
+        }
+
+private suspend fun CaldavDao.firstWritableListFilter(uuid: String?): CaldavFilter? =
+    uuid?.let { getCalendarByUuid(it) }?.takeUnless { it.readOnly() }?.let { toFilter(it) }
+        ?: getCalendars().filterNot { it.readOnly() }.firstNotNullOfOrNull { toFilter(it) }
+
+private suspend fun CaldavDao.toFilter(calendar: CaldavCalendar): CaldavFilter? =
+    calendar.account
+        ?.let { getAccountByUuid(it) }
+        ?.let { CaldavFilter(calendar = calendar, account = it) }
+
+suspend fun CaldavDao.newLocalAccount(): CaldavAccount = mutex.withLock {
+    newLocalAccountUnsafe()
+}
+
+suspend fun CaldavDao.getLocalList() = mutex.withLock {
+    getLocalList(getLocalAccount())
+}
+
+suspend fun CaldavDao.getLocalAccount() =
+    getAccounts(CaldavAccount.TYPE_LOCAL).firstOrNull() ?: newLocalAccountUnsafe()
+
+suspend fun CaldavDao.getOrCreateLocalAccount(): CaldavAccount = mutex.withLock {
+    getAccounts(CaldavAccount.TYPE_LOCAL).firstOrNull()
+        ?: CaldavAccount(
+            accountType = CaldavAccount.TYPE_LOCAL,
+            uuid = UUIDHelper.newUUID(),
+        ).let { it.copy(id = insert(it)) }
+}
+
+private suspend fun CaldavDao.newLocalAccountUnsafe(): CaldavAccount {
+    val account = CaldavAccount(
+        accountType = CaldavAccount.TYPE_LOCAL,
+        uuid = UUIDHelper.newUUID(),
+    )
+        .let { it.copy(id = insert(it)) }
+    getLocalList(account)
+    return account
+}
+
+private suspend fun CaldavDao.getLocalList(account: CaldavAccount): CaldavCalendar =
+    getCalendarsByAccount(account.uuid!!).getOrNull(0)
+        ?: CaldavCalendar(
+            name = getString(Res.string.default_list),
+            uuid = UUIDHelper.newUUID(),
+            account = account.uuid,
+        ).apply {
+            insert(this)
+        }
+
+suspend fun CaldavDao.getAccountForNewList(
+    tasksAccountDataRepository: TasksAccountDataRepository,
+): CaldavAccount? {
+    val isTasksGuest = tasksAccountDataRepository.getAccountResponse()?.guest == true
+    return getAccounts().firstOrNull { !it.isOpenTasks && !(it.isTasksOrg && isTasksGuest) }
+}

@@ -10,7 +10,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.jetbrains.kotlin.android) apply false
-    alias(libs.plugins.protobuf) apply false
     alias(libs.plugins.redacted) apply false
     alias(libs.plugins.room) apply false
 }
@@ -18,11 +17,8 @@ plugins {
 buildscript {
     dependencies {
         classpath(libs.gradle)
-        classpath(libs.google.services)
-        classpath(libs.firebase.crashlytics.gradle)
         classpath(libs.kotlin.gradle)
         classpath(libs.dagger.hilt.gradle)
-        classpath(libs.oss.licenses.plugin)
     }
 }
 

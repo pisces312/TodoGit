@@ -15,7 +15,7 @@
     <string name="import_summary_title">还原摘要</string>
     <string name="import_summary_message">文件 %1$s 包含 %2$s 个任务。\n\n %3$s 个已导入,\n %4$s 个已存在\n %5$s 个存在错误</string>
     <string name="import_progress_read">正在读取任务 %d…</string>
-    <string name="read_permission_label">Tasks 权限</string>
+    <string name="read_permission_label">TodoGit 权限</string>
     <string name="DLG_hour_minutes">时间（小时:分钟）</string>
     <string name="DLG_undo">撤消</string>
     <string name="WID_dateButtonUnset">点选</string>
@@ -178,7 +178,7 @@
     <string name="theme_dark">暗色</string>
     <string name="theme_wallpaper">壁纸</string>
     <string name="theme_day_night">日/夜</string>
-    <string name="restart_required">必须重新启动 Tasks 才能使更改生效</string>
+    <string name="restart_required">必须重新启动 TodoGit 才能使更改生效</string>
     <string name="restart_now">马上重启</string>
     <string name="restart_later">稍后</string>
     <string name="widget_settings">插件设置</string>
@@ -197,7 +197,7 @@
     <string name="repeats_from">重复始于</string>
     <string name="repeats_plural_number_of_times">每%1$s重复，发生 %2$d %3$s</string>
     <string name="dont_add_to_calendar">不添加到日历</string>
-    <string name="badges_description">在 Tasks 启动图标上显示任务计数。不是所有的启动器都支持角标。</string>
+    <string name="badges_description">在 TodoGit 启动图标上显示任务计数。不是所有的启动器都支持角标。</string>
     <string name="tasker_create_task">创建任务</string>
     <string name="tasker_list_notification">列出通知</string>
     <string name="help">帮助</string>
@@ -244,7 +244,6 @@
     <string name="etesync_selection_description">端到端加密的同步</string>
     <string name="show_advanced_settings">显示高级设置</string>
     <string name="help_and_feedback">帮助和反馈</string>
-    <string name="documentation">文档</string>
     <string name="preferences_advanced">高级</string>
     <string name="theme_system_default">系统默认</string>
     <string name="color_wheel">给滚轮着色</string>
@@ -300,9 +299,6 @@
     <string name="filter_today_only">仅今日</string>
     <string name="filter_overdue">已过期</string>
     <string name="sort_created">按创建时间</string>
-    <string name="support_development_subscribe">解锁额外功能并支持开源软件</string>
-    <string name="enjoying_tasks">享受Tasks\?</string>
-    <string name="whats_new">更新日志</string>
     <string name="action_new_task">新任务</string>
     <string name="sort_modified_group">修改时间 %s</string>
     <string name="sort_created_group">创建时间 %s</string>
@@ -311,7 +307,7 @@
     <string name="astrid_sort_order">Astrid 手动排序</string>
     <string name="CFC_list_name">在某清单中…</string>
     <string name="reset_sort_order">重置排列顺序</string>
-    <string name="permission_read_tasks">对 Tasks 数据库的完全访问</string>
+    <string name="permission_read_tasks">对 TodoGit 数据库的完全访问</string>
     <string name="davx5_selection_description">使用 DAVx⁵ 应用同步您的任务</string>
     <string name="account">账号</string>
     <string name="device_settings">设备设置</string>
@@ -323,7 +319,7 @@
     <string name="foreground_location">前台位置</string>
     <string name="background_location">后台位置</string>
     <string name="no_app_found">没有应用可以处理此请求</string>
-    <string name="backup_location_warning">警告：如果 Tasks 被卸载，位于 %s 的文件将被删除！请选择一个自定义位置，以防止 Android 删除您的文件。</string>
+    <string name="backup_location_warning">警告：如果 TodoGit 被卸载，位于 %s 的文件将被删除！请选择一个自定义位置，以防止 Android 删除您的文件。</string>
     <string name="backups_ignore_warnings_summary">如果不需要备份或有自己的备份解决方案，请忽略备份警告</string>
     <string name="backups_ignore_warnings">忽略警告</string>
     <string name="header_spacing">间距</string>
@@ -343,8 +339,6 @@
     <string name="sign_in_with_google">使用 Google 登录</string>
     <string name="github_sponsor">赞助者</string>
     <string name="authentication_required">需要身份验证</string>
-    <string name="migrate_count">移动 %s 到 Tasks.org</string>
-    <string name="migrating_tasks">正在迁移任务</string>
     <string name="github_sponsors">Github 赞助者</string>
     <string name="no_google_play_subscription">找不到符合要求的 Google Play 订阅</string>
     <string name="above_average">高于平均</string>
@@ -389,9 +383,6 @@
     <string name="show_edit_screen_without_unlock_summary">允许不解锁设备的情况下使用“快速设置”磁贴</string>
     <string name="show_edit_screen_without_unlock">不解锁显示编辑屏</string>
     <string name="customize_drawer">自定义抽屉</string>
-    <string name="donate_maybe_later">也许以后</string>
-    <string name="donate_nag">考虑用捐赠显示您的支持！</string>
-    <string name="donate_today">现在捐赠</string>
     <string name="enable_alarms">在正确的时间收到通知</string>
     <string name="enable_alarms_description">确保你在正确的时间收到通知，在设置中授予设置闹铃和提醒的权限</string>
     <string name="yesterday">昨天</string>
@@ -403,20 +394,14 @@
     <string name="comment">注释</string>
     <string name="multiline_title">允许多行标题</string>
     <string name="multiline_title_on">按 Enter 键添加换行符</string>
-    <string name="sync_warning_microsoft">不是所有任务详情都与 Microsoft To Do 同步。</string>
-    <string name="sync_warning_microsoft_title">关于 Microsoft To Do 同步</string>
-    <string name="sync_warning_google_tasks_title">关于 Google Task 同步</string>
-    <string name="sync_warning_google_tasks">不是所有任务详情都和 Google Tasks 同步</string>
     <string name="button_learn_more">了解更多</string>
     <string name="app_settings">应用设置</string>
-    <string name="banner_app_updated_description">Tasks 刚刚更新至 %s。是否要查看更新说明？</string>
-    <string name="banner_app_updated_title">应用已更新</string>
     <string name="multiline_title_off">按完成保存任务</string>
     <string name="delete_tasks_warning">%s 将会删除。此操作无法撤销！</string>
     <string name="widget_view_more_tasks">查看更多任务</string>
     <string name="subscription_required_fdroid">使用 Tasks.org 同步需要订阅。订阅必须通过 Google Play 版本的 Tasks 应用进行。</string>
     <string name="sponsorship_required_fdroid">使用 Tasks.org 同步功能需要成为 GitHub 赞助者。单击下方成为赞助者。</string>
-    <string name="legal_disclosure_prefix_using">使用 Tasks.org</string>
+    <string name="legal_disclosure_prefix_using">使用 TodoGit</string>
     <string name="tos_updated_title">我们更新了服务条款</string>
     <string name="accept">接受</string>
     <string name="exit">退出</string>
@@ -437,10 +422,9 @@
     <string name="per_list_sort_summary">记住每个清单不同的排序和分组设置</string>
     <string name="p_per_list_sort">per_list_sort</string>
     <string name="location_update_interval_summary">定期位置更新可提高地理围栏的可靠性</string>
-    <string name="read_more">阅读更多</string>
     <string name="upgrade_desktop_app">Tasks.org 桌面版</string>
     <string name="upgrade_desktop_app_description">提前使用新的桌面版应用</string>
     <string name="sort_options">排序选项</string>
-    <string name="write_permission_label">修改任务</string>
+    <string name="write_permission_label">修改 TodoGit</string>
     <string name="permission_write_tasks">添加、更改和删除任务、清单、标签和地点</string>
 </resources>

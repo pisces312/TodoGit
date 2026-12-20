@@ -1,4 +1,4 @@
-package org.tasks.kmp
+package com.pisces312.todogit.kmp
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
@@ -7,7 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import co.touchlab.kermit.Logger
 import okio.Path.Companion.toPath
-import org.tasks.kmp.org.tasks.time.TextStyle
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.TextStyle
 
 expect fun formatNumber(number: Int, languageTag: String? = null): String
 

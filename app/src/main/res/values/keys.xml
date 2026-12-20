@@ -4,8 +4,7 @@
   These should not be translated 
 -->
 <resources>
-  <string name="app_package">org.tasks</string>
-  <string name="backup_api_key">AEdPqrEAAAAI49v5bBusi_bq1bgLBB1LIsepNV0eBrFkQrBZkw</string>
+  <string name="app_package">com.pisces312.todogit</string>
   <string name="FSA_label">Tasks Shortcut</string>
   <string name="caldav">CalDAV</string>
   <string name="etesync">EteSync</string>
@@ -21,14 +20,8 @@
   <string name="url_davx5">https://tasks.org/davx5</string>
   <string name="url_caldav">https://tasks.org/caldav</string>
   <string name="url_etesync">https://tasks.org/etesync</string>
-  <string name="url_tasker">https://tasks.org/help/tasker</string>
-  <string name="url_donate">https://tasks.org/donate</string>
-  <string name="url_filters">https://tasks.org/filters</string>
-  <string name="url_backups">https://tasks.org/backups</string>
+  <string name="url_donate">https://afdian.com/a/pisces312</string>
   <string name="url_notifications">https://tasks.org/notifications</string>
-  <string name="url_troubleshoot_intents">https://tasks.org/intents</string>
-  <string name="url_google_tasks">https://tasks.org/docs/sync_google_tasks</string>
-  <string name="url_microsoft">https://tasks.org/docs/sync_microsoft</string>
 
   <string name="p_date_shortcut_morning">date_shortcut_morning</string>
   <string name="p_date_shortcut_afternoon">date_shortcut_afternoon</string>
@@ -287,7 +280,6 @@
   <string name="p_linkify_task_edit">linkify_task_edit</string>
   <string name="preference_screen">preference_screen</string>
   <string name="p_add_to_top">google_tasks_add_to_top</string>
-  <string name="p_wearable_notifications">wearable_notifications</string>
   <string name="p_notified_oauth_error">notified_oauth_error_%1$s_%2$s</string>
   <string name="p_chip_appearance">chip_appearance</string>
   <string name="p_subtask_chips">chips_subtask</string>

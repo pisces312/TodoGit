@@ -5,14 +5,14 @@
  */
 package com.todoroo.astrid.service
 
-import org.tasks.data.entity.Task
+import com.pisces312.todogit.data.entity.Task
 import com.todoroo.astrid.utility.TitleParser
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.tasks.data.dao.TagDataDao
-import org.tasks.injection.InjectingTestCase
+import com.pisces312.todogit.data.dao.TagDataDao
+import com.pisces312.todogit.injection.InjectingTestCase
 import java.util.*
 import javax.inject.Inject
 

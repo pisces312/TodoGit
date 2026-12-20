@@ -8,7 +8,7 @@ plugins {
 }
 
 extensions.configure<TestExtension> {
-    namespace = "org.tasks.baselineprofile"
+    namespace = "com.pisces312.todogit.baselineprofile"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     compileOptions {
@@ -25,7 +25,6 @@ extensions.configure<TestExtension> {
     flavorDimensions += listOf("store")
     productFlavors {
         create("generic") { dimension = "store" }
-        create("googleplay") { dimension = "store" }
     }
 
     targetProjectPath = ":app"

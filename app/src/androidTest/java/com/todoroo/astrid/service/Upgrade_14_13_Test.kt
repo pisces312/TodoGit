@@ -3,26 +3,26 @@
 package com.todoroo.astrid.service
 
 import com.natpryce.makeiteasy.MakeItEasy.with
-import org.tasks.data.dao.TaskDao
+import com.pisces312.todogit.data.dao.TaskDao
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.tasks.R
-import org.tasks.data.dao.AlarmDao
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Alarm.Companion.TYPE_DATE_TIME
-import org.tasks.data.entity.Alarm.Companion.whenDue
-import org.tasks.data.entity.Alarm.Companion.whenOverdue
-import org.tasks.data.entity.Alarm.Companion.whenStarted
-import org.tasks.injection.InjectingTestCase
-import org.tasks.makers.TaskMaker.DUE_DATE
-import org.tasks.makers.TaskMaker.DUE_TIME
-import org.tasks.makers.TaskMaker.newTask
-import org.tasks.preferences.Preferences
-import org.tasks.time.DateTime
+import com.pisces312.todogit.R
+import com.pisces312.todogit.data.dao.AlarmDao
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_DATE_TIME
+import com.pisces312.todogit.data.entity.Alarm.Companion.whenDue
+import com.pisces312.todogit.data.entity.Alarm.Companion.whenOverdue
+import com.pisces312.todogit.data.entity.Alarm.Companion.whenStarted
+import com.pisces312.todogit.injection.InjectingTestCase
+import com.pisces312.todogit.makers.TaskMaker.DUE_DATE
+import com.pisces312.todogit.makers.TaskMaker.DUE_TIME
+import com.pisces312.todogit.makers.TaskMaker.newTask
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.time.DateTime
 import javax.inject.Inject
 
 @HiltAndroidTest

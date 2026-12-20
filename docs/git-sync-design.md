@@ -49,7 +49,7 @@
 ### 5.1 SshKeyManager
 
 ```
-org.tasks.backup.SshKeyManager
+com.pisces312.todogit.backup.SshKeyManager
 ├── importKey(uri: Uri)     — 从 SAF 文件选择器导入私钥到内部目录
 ├── getKeyPath(): File      — 返回内部 key 文件路径 (filesDir/ssh/private_key)
 ├── hasKey(): Boolean       — 是否已导入 key

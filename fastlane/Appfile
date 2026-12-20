@@ -1,2 +1,1 @@
-json_key_file("fastlane.json")
-package_name("org.tasks")
+package_name("com.pisces312.todogit")

@@ -3,8 +3,8 @@ package com.todoroo.astrid.repeats
 import com.natpryce.makeiteasy.MakeItEasy.with
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.tasks.makers.TaskMaker.COMPLETION_TIME
-import org.tasks.time.DateTime
+import com.pisces312.todogit.makers.TaskMaker.COMPLETION_TIME
+import com.pisces312.todogit.time.DateTime
 
 class RepeatMinutelyTests : RepeatTests() {
     @Test

@@ -3,12 +3,12 @@ package com.todoroo.astrid.repeats
 import com.natpryce.makeiteasy.MakeItEasy.with
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.tasks.TestUtilities.withTZ
-import org.tasks.makers.TaskMaker.COMPLETION_TIME
-import org.tasks.makers.TaskMaker.DUE_DATE
-import org.tasks.makers.TaskMaker.RECUR
-import org.tasks.makers.TaskMaker.newTask
-import org.tasks.time.DateTime
+import com.pisces312.todogit.TestUtilities.withTZ
+import com.pisces312.todogit.makers.TaskMaker.COMPLETION_TIME
+import com.pisces312.todogit.makers.TaskMaker.DUE_DATE
+import com.pisces312.todogit.makers.TaskMaker.RECUR
+import com.pisces312.todogit.makers.TaskMaker.newTask
+import com.pisces312.todogit.time.DateTime
 import java.util.*
 
 class RepeatDailyTests : RepeatTests() {

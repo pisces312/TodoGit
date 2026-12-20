@@ -1,6 +1,6 @@
-package org.tasks.kmp
+package com.pisces312.todogit.kmp
 
-import org.tasks.extensions.toLocale
+import com.pisces312.todogit.extensions.toLocale
 
 actual fun formatNumber(number: Int, languageTag: String?): String =
     java.text.NumberFormat.getIntegerInstance(languageTag.toLocale()).format(number)

@@ -24,7 +24,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.todoroo.andlib.utility.AndroidUtilities;
-import org.tasks.R;
+import com.pisces312.todogit.R;
 import timber.log.Timber;
 
 public class NumberPicker extends LinearLayout

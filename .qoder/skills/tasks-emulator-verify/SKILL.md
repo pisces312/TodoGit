@@ -58,7 +58,7 @@ python <skill>/scripts/frames.py track --help
 - AVD **`pixel6`**，串口 `emulator-5554`，API 34 / Android 14，1080x2400 @ 420dpi，
   `abilist=x86_64,arm64-v8a`（x86_64 镜像自带 ARM 转译）。**arm64-v8a 的 debug APK 直接装，
   不要为了模拟器另建 x86_64/universal 变体。**
-- 包名 **`org.tasks.debug`**。正式包 `org.tasks` 与它共存但数据目录独立；模拟器上没启动过正式包时
+- 包名 **`com.pisces312.todogit.debug`**。正式包 `com.pisces312.todogit` 与它共存但数据目录独立；模拟器上没启动过正式包时
   它没有 data 目录，别拿它做验证。
 - adb：`D:/dev/android_sdk/platform-tools/adb.exe`。`emu.py` 依次找 `$ADB`、
   `$ANDROID_HOME/platform-tools/adb.exe`、上面这个固定路径、最后 `PATH`。所有命令都带
@@ -179,7 +179,7 @@ python <skill>/scripts/emu.py ui | grep -E "Alpha|Default list"
   一秒再 dump。
 - **模板取错行**是最常见的误判来源：拖动前先 dump，用文字 bounds 定位；上下两条清单名相近时
   用 `sheet` 的接触表肉眼核对一次再下结论。
-- **release 包**（`org.tasks`）不要拿来验证：debug 包名契约是三处联动的（见
+- **release 包**（`com.pisces312.todogit`）不要拿来验证：debug 包名契约是三处联动的（见
   `docs/architecture.md`），而且模拟器上的正式包通常从没启动过。
 - **`launch` 之后要等 5–8 秒**：monkey 意图返回不代表窗口已就绪，立刻 `tap` 会点空、
   `ui` 会 dump 到旧画面。冷启动后应用落回上次打开的清单页，汉堡按钮在左下 `94,2169`。

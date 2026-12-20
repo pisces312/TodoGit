@@ -1,15 +1,11 @@
 @file:Suppress("UnstableApiUsage")
 
-import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    id("com.google.gms.google-services")
-    id("com.google.firebase.crashlytics")
     kotlin("android")
     id("dagger.hilt.android.plugin")
-    id("com.google.android.gms.oss-licenses-plugin")
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.serialization)
@@ -50,14 +46,13 @@ android {
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        testApplicationId = "org.tasks.test"
+        testApplicationId = "com.pisces312.todogit.test"
         applicationId = libs.versions.applicationId.get()
         versionCode = appVersionCode
         versionName = appVersionName
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
-        testInstrumentationRunner = "org.tasks.TestRunner"
-        manifestPlaceholders["appAuthRedirectScheme"] = "org.tasks"
+        testInstrumentationRunner = "com.pisces312.todogit.TestRunner"
         resValue("string", "opentasks_authority", "$applicationId.opentasks")
     }
 
@@ -87,14 +82,8 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            configure<CrashlyticsExtension> {
-                mappingFileUploadEnabled = false
-            }
             val tasks_mapbox_key_debug: String? by project
-            val tasks_google_key_debug: String? by project
             resValue("string", "mapbox_key", tasks_mapbox_key_debug ?: "")
-            resValue("string", "google_key", tasks_google_key_debug ?: "")
-            resValue("string", "posthog_key", "")
             // defaultConfig derives this from the base applicationId, ignoring
             // applicationIdSuffix; without this override the debug build resolves the
             // release app's OpenTasks provider and throws SecurityException.
@@ -108,11 +97,7 @@ android {
         }
         release {
             val tasks_mapbox_key: String? by project
-            val tasks_google_key: String? by project
-            val tasks_posthog_key: String? by project
             resValue("string", "mapbox_key", tasks_mapbox_key ?: "")
-            resValue("string", "google_key", tasks_google_key ?: "")
-            resValue("string", "posthog_key", tasks_posthog_key ?: "")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro")
@@ -133,17 +118,19 @@ android {
 
     productFlavors {
         create("generic") {
-            dimension = "store"
-            proguardFile("proguard-generic.pro")
-        }
-        create("googleplay") {
             isDefault = true
             dimension = "store"
+            proguardFile("proguard-generic.pro")
         }
     }
     packaging {
         resources {
-            excludes += setOf("META-INF/*.kotlin_module", "META-INF/INDEX.LIST")
+            excludes += setOf(
+                "META-INF/*.kotlin_module",
+                "META-INF/INDEX.LIST",
+                "**/google.p12",
+                "**/google.jks",
+            )
         }
     }
 
@@ -182,7 +169,7 @@ android {
         getByName("androidTest").java.directories.add("src/sharedTest/java")
     }
 
-    namespace = "org.tasks"
+    namespace = "com.pisces312.todogit"
 }
 
 androidComponents {
@@ -211,10 +198,6 @@ configurations.all {
         }
     }
 }
-
-val genericImplementation by configurations
-val googleplayImplementation by configurations
-val testGoogleplayImplementation by configurations
 
 dependencies {
     implementation(projects.data)
@@ -288,12 +271,9 @@ dependencies {
         isTransitive = false
     }
     implementation(libs.shortcut.badger)
-    implementation(libs.google.api.drive)
-    implementation(libs.google.oauth2)
+    implementation(libs.androidx.browser)
     implementation(libs.androidx.work)
-    implementation(libs.etebase.android)
     implementation(libs.colorpicker)
-    implementation(libs.appauth)
     implementation(libs.osmdroid)
     implementation(libs.androidx.recyclerview)
 
@@ -322,26 +302,6 @@ dependencies {
 
     implementation(libs.accompanist.permissions)
 
-    googleplayImplementation(platform(libs.firebase))
-    googleplayImplementation(libs.firebase.crashlytics)
-    googleplayImplementation(libs.posthog.android)
-    googleplayImplementation(libs.firebase.config)
-    googleplayImplementation(libs.firebase.messaging)
-    googleplayImplementation(libs.play.services.location)
-    googleplayImplementation(libs.play.services.maps)
-    googleplayImplementation(projects.googleplay)
-    googleplayImplementation(libs.play.review)
-    googleplayImplementation(libs.play.services.oss.licenses)
-    googleplayImplementation(libs.horologist.datalayer.phone)
-    googleplayImplementation(libs.horologist.datalayer.grpc)
-    googleplayImplementation(libs.horologist.datalayer.core)
-    googleplayImplementation(libs.play.services.wearable)
-    googleplayImplementation(libs.play.services.code.scanner)
-    googleplayImplementation(libs.microsoft.authentication) {
-        exclude("com.microsoft.device.display", "display-mask")
-    }
-    googleplayImplementation(projects.wearDatalayer)
-
     androidTestImplementation(libs.dagger.hilt.testing)
     kspAndroidTest(libs.dagger.hilt.compiler)
     kspAndroidTest(libs.androidx.hilt.compiler)
@@ -360,5 +320,4 @@ dependencies {
     testImplementation(libs.mockito.kotlin)
     testImplementation(libs.robolectric)
     testImplementation(libs.xpp3)
-    testGoogleplayImplementation(testFixtures(projects.googleplay))
 }

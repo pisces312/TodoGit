@@ -18,9 +18,9 @@ val generateTestConfig by tasks.registering {
     inputs.property("schemas", schemas)
     outputs.dir(out)
     doLast {
-        out.get().file("org/tasks/data/TestConfig.kt").asFile.apply {
+        out.get().file("com/pisces312/todogit/data/TestConfig.kt").asFile.apply {
             parentFile.mkdirs()
-            writeText("package org.tasks.data\n\ninternal const val SCHEMA_DIR = \"$schemas\"\n")
+            writeText("package com.pisces312.todogit.data\n\ninternal const val SCHEMA_DIR = \"$schemas\"\n")
         }
     }
 }
@@ -30,7 +30,7 @@ kotlin {
     androidTarget {
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-            freeCompilerArgs.addAll("-P", "plugin:org.jetbrains.kotlin.parcelize:additionalAnnotation=org.tasks.CommonParcelize")
+            freeCompilerArgs.addAll("-P", "plugin:org.jetbrains.kotlin.parcelize:additionalAnnotation=com.pisces312.todogit.CommonParcelize")
         }
     }
     jvm {
@@ -38,8 +38,6 @@ kotlin {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(libs.versions.jdk.get()))
         }
     }
-    iosArm64()
-    iosSimulatorArm64()
     sourceSets {
         commonMain.dependencies {
             api(libs.androidx.room3)
@@ -59,15 +57,11 @@ kotlin {
             }
         }
         jvmTest.get().dependsOn(nonAndroidTest)
-        iosTest.get().dependsOn(nonAndroidTest)
     }
     task("testClasses")
 }
-tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
-    device.set(providers.gradleProperty("ios.simulator").orElse("booted"))
-}
 android {
-    namespace = "org.tasks.data"
+    namespace = "com.pisces312.todogit.data"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     buildFeatures {
@@ -101,7 +95,7 @@ android {
 }
 
 redacted {
-    redactedAnnotation = "org/tasks/data/Redacted"
+    redactedAnnotation = "com/pisces312/todogit/data/Redacted"
     enabled = gradle.startParameter.taskNames.any { it.contains("Release") } ||
         providers.gradleProperty("release").isPresent
 }
@@ -113,6 +107,4 @@ room3 {
 dependencies {
     add("kspAndroid", libs.androidx.room3.compiler)
     add("kspJvm", libs.androidx.room3.compiler)
-    add("kspIosArm64", libs.androidx.room3.compiler)
-    add("kspIosSimulatorArm64", libs.androidx.room3.compiler)
 }

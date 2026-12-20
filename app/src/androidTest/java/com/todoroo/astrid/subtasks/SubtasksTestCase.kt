@@ -1,15 +1,15 @@
 package com.todoroo.astrid.subtasks
 
-import org.tasks.data.dao.TaskDao
+import com.pisces312.todogit.data.dao.TaskDao
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.tasks.data.dao.TaskListMetadataDao
-import org.tasks.data.entity.Task
-import org.tasks.filters.AstridOrderingFilter
-import org.tasks.filters.MyTasksFilter
-import org.tasks.injection.InjectingTestCase
-import org.tasks.preferences.Preferences
+import com.pisces312.todogit.data.dao.TaskListMetadataDao
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.filters.AstridOrderingFilter
+import com.pisces312.todogit.filters.MyTasksFilter
+import com.pisces312.todogit.injection.InjectingTestCase
+import com.pisces312.todogit.preferences.Preferences
 import javax.inject.Inject
 
 abstract class SubtasksTestCase : InjectingTestCase() {

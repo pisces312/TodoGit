@@ -13,18 +13,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.tasks.SuspendFreeze
-import org.tasks.SuspendFreeze.Companion.freezeAt
-import org.tasks.TestUtilities.withLocale
-import org.tasks.date.DateTimeUtils
-import org.tasks.extensions.Context.is24HourFormat
-import org.tasks.extensions.Context.is24HourOverride
-import org.tasks.kmp.formatDayOfWeek
-import org.tasks.kmp.org.tasks.time.DateFormatter
-import org.tasks.kmp.org.tasks.time.DateStyle
-import org.tasks.kmp.org.tasks.time.TextStyle
-import org.tasks.kmp.formatTime
-import org.tasks.time.DateTime
+import com.pisces312.todogit.SuspendFreeze
+import com.pisces312.todogit.SuspendFreeze.Companion.freezeAt
+import com.pisces312.todogit.TestUtilities.withLocale
+import com.pisces312.todogit.date.DateTimeUtils
+import com.pisces312.todogit.extensions.Context.is24HourFormat
+import com.pisces312.todogit.extensions.Context.is24HourOverride
+import com.pisces312.todogit.kmp.formatDayOfWeek
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.DateFormatter
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.DateStyle
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.TextStyle
+import com.pisces312.todogit.kmp.formatTime
+import com.pisces312.todogit.time.DateTime
 import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)

@@ -10,13 +10,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
-import org.tasks.R
-import org.tasks.compose.edit.RepeatRow
-import org.tasks.data.dao.CaldavDao
-import org.tasks.repeats.BasicRecurrenceDialog
-import org.tasks.repeats.RepeatRuleToString
-import org.tasks.repeats.anchoredToDueDate
-import org.tasks.ui.TaskEditControlFragment
+import com.pisces312.todogit.R
+import com.pisces312.todogit.compose.edit.RepeatRow
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.repeats.BasicRecurrenceDialog
+import com.pisces312.todogit.repeats.RepeatRuleToString
+import com.pisces312.todogit.repeats.anchoredToDueDate
+import com.pisces312.todogit.ui.TaskEditControlFragment
 import javax.inject.Inject
 
 @AndroidEntryPoint

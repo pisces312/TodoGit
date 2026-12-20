@@ -1,12 +1,12 @@
 package com.todoroo.astrid.subtasks
 
-import org.tasks.data.entity.Task
+import com.pisces312.todogit.data.entity.Task
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import org.tasks.data.entity.TaskListMetadata
+import com.pisces312.todogit.data.entity.TaskListMetadata
 
 @HiltAndroidTest
 class SubtasksHelperTest : SubtasksTestCase() {

@@ -2,21 +2,21 @@ package com.todoroo.astrid.adapter
 
 import com.natpryce.makeiteasy.MakeItEasy.with
 import com.natpryce.makeiteasy.PropertyValue
-import org.tasks.data.dao.TaskDao
+import com.pisces312.todogit.data.dao.TaskDao
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import org.tasks.data.TaskListQuery.getQuery
-import org.tasks.data.entity.Task
-import org.tasks.date.DateTimeUtils.newDateTime
-import org.tasks.filters.TodayFilter
-import org.tasks.injection.InjectingTestCase
-import org.tasks.makers.TaskMaker.DUE_DATE
-import org.tasks.makers.TaskMaker.PARENT
-import org.tasks.makers.TaskMaker.newTask
-import org.tasks.preferences.Preferences
+import com.pisces312.todogit.data.TaskListQuery.getQuery
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.date.DateTimeUtils.newDateTime
+import com.pisces312.todogit.filters.TodayFilter
+import com.pisces312.todogit.injection.InjectingTestCase
+import com.pisces312.todogit.makers.TaskMaker.DUE_DATE
+import com.pisces312.todogit.makers.TaskMaker.PARENT
+import com.pisces312.todogit.makers.TaskMaker.newTask
+import com.pisces312.todogit.preferences.Preferences
 import javax.inject.Inject
 
 @HiltAndroidTest

@@ -1,6 +1,6 @@
 package com.todoroo.astrid.sync
 
-import org.tasks.data.entity.Task
+import com.pisces312.todogit.data.entity.Task
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotEquals

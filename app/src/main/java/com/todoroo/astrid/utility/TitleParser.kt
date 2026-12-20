@@ -7,12 +7,12 @@ package com.todoroo.astrid.utility
 
 import com.mdimension.jchronic.AstridChronic
 import com.mdimension.jchronic.Chronic
-import org.tasks.repeats.Frequency
-import org.tasks.repeats.Recur
-import org.tasks.Strings.isNullOrEmpty
-import org.tasks.data.dao.TagDataDao
-import org.tasks.data.entity.Task
-import org.tasks.data.createDueDate
+import com.pisces312.todogit.repeats.Frequency
+import com.pisces312.todogit.repeats.Recur
+import com.pisces312.todogit.Strings.isNullOrEmpty
+import com.pisces312.todogit.data.dao.TagDataDao
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.createDueDate
 import timber.log.Timber
 import java.util.Calendar
 import java.util.Locale

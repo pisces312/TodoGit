@@ -8,12 +8,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
-import org.tasks.R
-import org.tasks.compose.edit.TagsRow
-import org.tasks.data.entity.TagData
-import org.tasks.tags.TagPickerActivity
-import org.tasks.ui.ChipProvider
-import org.tasks.ui.TaskEditControlFragment
+import com.pisces312.todogit.R
+import com.pisces312.todogit.compose.edit.TagsRow
+import com.pisces312.todogit.data.entity.TagData
+import com.pisces312.todogit.tags.TagPickerActivity
+import com.pisces312.todogit.ui.ChipProvider
+import com.pisces312.todogit.ui.TaskEditControlFragment
 import javax.inject.Inject
 
 @AndroidEntryPoint

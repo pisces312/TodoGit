@@ -5,10 +5,10 @@
  */
 package com.todoroo.astrid.api
 
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
-import org.tasks.time.ONE_DAY
-import org.tasks.time.endOfDay
-import org.tasks.time.noon
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.time.ONE_DAY
+import com.pisces312.todogit.time.endOfDay
+import com.pisces312.todogit.time.noon
 
 /**
  * PermaSql allows for creating SQL statements that can be saved and used later without dates

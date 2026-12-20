@@ -88,7 +88,7 @@ chunks.append(current)
 
 os.makedirs(os.path.dirname(TABLE), exist_ok=True)
 with open(TABLE, 'w') as out:
-    out.write(f'''package org.tasks.icons
+    out.write(f'''package com.pisces312.todogit.icons
 
 object MaterialSymbols {{
     fun codepoint(name: String): Int? = codepoints[name]

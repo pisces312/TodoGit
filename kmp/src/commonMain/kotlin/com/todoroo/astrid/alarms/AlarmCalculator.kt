@@ -1,10 +1,10 @@
 package com.todoroo.astrid.alarms
 
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Notification
-import org.tasks.data.entity.Task
-import org.tasks.reminders.Random
-import org.tasks.time.withMillisOfDay
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Notification
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.reminders.Random
+import com.pisces312.todogit.time.withMillisOfDay
 
 class AlarmCalculator(
     private val random: Random,

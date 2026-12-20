@@ -6,15 +6,15 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.tasks.DatabaseTest
-import org.tasks.data.createDueDate
-import org.tasks.data.entity.CaldavAccount
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_CALDAV
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_MICROSOFT
-import org.tasks.data.entity.CaldavCalendar
-import org.tasks.data.entity.CaldavTask
-import org.tasks.data.entity.Task
-import org.tasks.time.DateTime
+import com.pisces312.todogit.DatabaseTest
+import com.pisces312.todogit.data.createDueDate
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_CALDAV
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_MICROSOFT
+import com.pisces312.todogit.data.entity.CaldavCalendar
+import com.pisces312.todogit.data.entity.CaldavTask
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.time.DateTime
 
 class Upgrade_15_11_Test : DatabaseTest() {
     private val taskDao = db.taskDao()

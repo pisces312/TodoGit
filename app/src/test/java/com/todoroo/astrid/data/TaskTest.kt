@@ -6,15 +6,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.tasks.Freeze
-import org.tasks.Freeze.Companion.freezeAt
-import org.tasks.data.createDueDate
-import org.tasks.data.entity.Task
-import org.tasks.data.isHidden
-import org.tasks.data.isOverdue
-import org.tasks.date.DateTimeUtils
-import org.tasks.time.DateTime
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.Freeze
+import com.pisces312.todogit.Freeze.Companion.freezeAt
+import com.pisces312.todogit.data.createDueDate
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.isHidden
+import com.pisces312.todogit.data.isOverdue
+import com.pisces312.todogit.date.DateTimeUtils
+import com.pisces312.todogit.time.DateTime
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
 import java.util.TreeSet
 
 class TaskTest {

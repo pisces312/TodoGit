@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
   <application>
-    <receiver android:name="org.tasks.location.LocationUpdateReceiver" android:exported="false"/>
+    <receiver android:name="com.pisces312.todogit.location.LocationUpdateReceiver" android:exported="false"/>
   </application>
 
 </manifest>

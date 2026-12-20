@@ -37,13 +37,13 @@
 | 5 | `app/src/debug/AndroidManifest.xml` | content | 保留红图标 + `applicationIdSuffix`；采用上游 `allowBackup=false`；保留 dmfs 权限 `tools:node="remove"` |
 | 6 | `app/src/debug/java/org/tasks/BuildSetup.kt` | content | 保留 `GitSyncLogCollector.timberTree`，叠加上游 kermit `minSeverity=Verbose` |
 | 7 | `app/src/release/java/org/tasks/BuildSetup.kt` | content | 同上（`Severity.Debug`） |
-| 8 | `app/src/debug/res/values/keys.xml` | 自动合并 | 保留 `app_package=org.tasks.debug`；`opentasks_authority` 见第 5.1（本次回归） |
+| 8 | `app/src/debug/res/values/keys.xml` | 自动合并 | 保留 `app_package=com.pisces312.todogit.debug`；`opentasks_authority` 见第 5.1（本次回归） |
 | 9 | `app/src/main/java/org/tasks/backup/TasksJsonImporter.kt` | content ×4 | Microsoft→本地导入叠加到上游 `canonicalized` / `accountUuidMap` / `calendarUuidMap` / `perTaskDirty` 结构；详见 3.1。**该定制已于 2026-10-24 revert，见 9.3** |
 | 10 | `app/src/main/java/org/tasks/preferences/fragments/BackupsViewModel.kt` | content ×4 | 保留设置导出/导入；采用上游 `suspend formatLastBackup`；移除已删除的 `p_leakcanary` 忽略键 |
 | 11 | `app/src/main/res/values/strings.xml` | content | 保留 git sync + 设置导入导出文案；跟随上游删除 blog 通知条目 |
 | 12 | `app/src/main/res/values-zh-rCN/strings.xml` | content | 保留设置导入导出中文；`export_toast` 采用上游措辞 |
 | 13–15 | `app/src/androidTest/.../{Freeze,SuspendFreeze,TestUtilities}.kt`、`makers/` | modify/delete | 接受上游删除；测试源已迁至 `app/src/sharedTest/java`（上游注释明确"不可移植到 Windows"，替代 fork 的占位方案） |
-| 16 | `app/google-services.json` | 非冲突但缺失 | 上游把文件从 `app/src/debug/` 移到 `app/`；补回 `org.tasks` client，使 release/debug 两个变体都能匹配 |
+| 16 | `app/google-services.json` | 非冲突但缺失 | 上游把文件从 `app/src/debug/` 移到 `app/`；补回 `com.pisces312.todogit` client，使 release/debug 两个变体都能匹配 |
 
 > 注：表中编号以"处理项"计；git 报告的原始冲突项为 15 条。
 
@@ -82,10 +82,10 @@ caldavDao.insert(caldavTask.copy(
 | 2 | Git 同步日志面板（`0a43d153db`） | `GitSyncScreen.kt`、`GitSyncLogCollector.kt`、`BuildSetup.kt` | ✅ 保留（图标库已适配） | 面板/自动滚动/清空逻辑在；`Timber.plant(GitSyncLogCollector.timberTree)` debug+release 均在 |
 | 3 | Git 同步时间显示 | `GitSyncViewModel.kt` | ✅ 已适配 | `getFullDateTime` 上游删除 → 改用 `DateFormatter.create(...).fullDateTime()`（suspend），摘要改为协程内构建 |
 | 4 | 设置导出/导入（`f23adeff6d`） | `BackupsViewModel.kt`、`BackupsScreen.kt`、`Backups.kt`、strings | ✅ 完整保留 | 7 个字符串 en/zh 各 1；`onExportSettings` / `onImportSettings` 回调接线完整；忽略键表已剔除 `p_leakcanary` |
-| 5 | debug 独立包名（`5171589cdf`） | `app/build.gradle.kts`（`applicationIdSuffix=".debug"`）、`keys.xml` | ✅ 保留 | APK badging：`package: name='org.tasks.debug'` |
+| 5 | debug 独立包名（`5171589cdf`） | `app/build.gradle.kts`（`applicationIdSuffix=".debug"`）、`keys.xml` | ✅ 保留 | APK badging：`package: name='com.pisces312.todogit.debug'` |
 | 6 | debug 红图标（`5171589cdf`） | `app/src/debug/AndroidManifest.xml` | ✅ 保留 | 合并清单 `android:icon=@mipmap/ic_launcher_red`；资源随上游迁至 `kmp/src/androidMain/res` |
-| 7 | debug OpenTasks authority（`55a0fbe0da`） | `app/build.gradle.kts`、`keys.xml` | ⚠️ **合并时回归，已修复** | 见 5.1；现 debug APK 内 `opentasks_authority=org.tasks.debug.opentasks` |
-| 8 | debug 权限改写（`55a0fbe0da`） | `app/src/debug/AndroidManifest.xml` | ✅ 保留 | 合并清单无 `org.tasks.permission.*`，自定义权限为 `org.tasks.debug.permission.*` |
+| 7 | debug OpenTasks authority（`55a0fbe0da`） | `app/build.gradle.kts`、`keys.xml` | ⚠️ **合并时回归，已修复** | 见 5.1；现 debug APK 内 `opentasks_authority=com.pisces312.todogit.debug.opentasks` |
+| 8 | debug 权限改写（`55a0fbe0da`） | `app/src/debug/AndroidManifest.xml` | ✅ 保留 | 合并清单无 `com.pisces312.todogit.permission.*`，自定义权限为 `com.pisces312.todogit.debug.permission.*` |
 | 9 | ABI splits（`a36a14f4a7`） | `app/build.gradle.kts` | ✅ 保留 | `splits.abi { ... -PbuildAbi }`；产出 `app-generic-arm64-v8a-*.apk` |
 | 10 | 环境变量签名（`a36a14f4a7` / `93362eb416`） | `app/build.gradle.kts` | ✅ 保留 | release APK `apksigner verify`：`CN=pisces312` |
 | 11 | 禁用 oss-licenses 插件 | `app/build.gradle.kts` | ✅ 保留 | 插件行仍注释 |
@@ -104,14 +104,14 @@ caldavDao.insert(caldavTask.copy(
 ### 5.1 【回归，已修复】debug 变体的 OpenTasks authority 指向 release 包
 
 - 现象：合并后 `app/build/generated/res/resValues/generic/debug/values/gradleResValues.xml` 中
-  `opentasks_authority = "org.tasks.opentasks"`（release 的 authority）。
+  `opentasks_authority = "com.pisces312.todogit.opentasks"`（release 的 authority）。
 - 原因：上游把该字符串改为 `defaultConfig` 的 `resValue("string", "opentasks_authority", "$applicationId.opentasks")`。
-  `$applicationId` 在**配置期**求值，取的是基础包名 `org.tasks`，**不包含** `applicationIdSuffix=".debug"`。
+  `$applicationId` 在**配置期**求值，取的是基础包名 `com.pisces312.todogit`，**不包含** `applicationIdSuffix=".debug"`。
   合并时按"上游已按 applicationId 生成、无需覆盖"的判断删掉了 fork 的 debug 覆盖 → 覆盖丢失。
 - 影响：安装 release 版后再跑 debug 版，dmfs provider 会解析到 release 应用的 provider，触发
   `SecurityException`（正是 `55a0fbe0da` 当年修的问题）。
 - 复现验证：源码集 `src/debug/res/values/keys.xml` 里的同名 `<string>` **无法覆盖** `resValue`（生成的
-  resValues 优先级更高，`aapt2 dump resources` 仍为 `org.tasks.opentasks`）。
+  resValues 优先级更高，`aapt2 dump resources` 仍为 `com.pisces312.todogit.opentasks`）。
 - 修复：在 `buildTypes.debug` 内按变体覆盖（`app/build.gradle.kts`）：
 
   ```kotlin
@@ -126,7 +126,7 @@ caldavDao.insert(caldavTask.copy(
   }
   ```
 
-- 验证：debug APK 内 `string/opentasks_authority = "org.tasks.debug.opentasks"`，release 仍为 `org.tasks.opentasks`。
+- 验证：debug APK 内 `string/opentasks_authority = "com.pisces312.todogit.debug.opentasks"`，release 仍为 `com.pisces312.todogit.opentasks`。
 
 ### 5.2 【上游升级导致，已修复】Compose 编译指标在 Windows 上导致全量编译失败
 
@@ -173,12 +173,12 @@ caldavDao.insert(caldavTask.copy(
 | `./gradlew :app:compileGenericReleaseKotlin -PbuildAbi=arm64-v8a` | BUILD SUCCESSFUL |
 | `./gradlew :app:assembleGenericDebug -PbuildAbi=arm64-v8a` | BUILD SUCCESSFUL（3m19s） |
 | `./gradlew :app:assembleGenericRelease -PbuildAbi=arm64-v8a -x uploadCrashlyticsMappingFileGenericRelease` | BUILD SUCCESSFUL（5m58s） |
-| `aapt2 dump badging`（debug） | `org.tasks.debug` / `151306` / `15.13` |
-| `aapt2 dump badging`（release） | `org.tasks` / `151306` / `15.13` |
-| `aapt2 dump resources` | debug `org.tasks.debug.opentasks`；release `org.tasks.opentasks` |
+| `aapt2 dump badging`（debug） | `com.pisces312.todogit.debug` / `151306` / `15.13` |
+| `aapt2 dump badging`（release） | `com.pisces312.todogit` / `151306` / `15.13` |
+| `aapt2 dump resources` | debug `com.pisces312.todogit.debug.opentasks`；release `com.pisces312.todogit.opentasks` |
 | `apksigner verify --print-certs` | `CN=pisces312`（V2） |
 | R8 `mapping.txt` | `org.eclipse.jgit.*` 31655 条保留 |
-| 合并清单（debug） | `allowBackup=false`、红图标、无 `org.tasks.permission.*` |
+| 合并清单（debug） | `allowBackup=false`、红图标、无 `com.pisces312.todogit.permission.*` |
 
 ## 8. 合并后补记（同日）
 
@@ -195,7 +195,7 @@ caldavDao.insert(caldavTask.copy(
 4. **本次构建验证**（`./build.sh` = `assembleGenericRelease -PbuildAbi=arm64-v8a`）：
    - `BUILD SUCCESSFUL in 3m 18s`
    - 产物 `app/build/outputs/apk/generic/release/app-generic-arm64-v8a-release.apk`，15,579,228 B
-   - `aapt2 dump badging`：`org.tasks` / `151306` / `15.13` / `native-code: 'arm64-v8a'`
+   - `aapt2 dump badging`：`com.pisces312.todogit` / `151306` / `15.13` / `native-code: 'arm64-v8a'`
    - `apksigner verify --print-certs`：`CN=pisces312`，V2，SHA-256 `abadebd2fc9523628b5dacfa0fb40f652df0e161b71820c7a4b5a40653ee0b90`
    - 清单内 `oss.licenses` 相关条目数 **0**（符合 generic 预期）
    - 首轮构建曾因 `AAPT2 ... Daemon startup failed` 失败，`./gradlew --stop` 后重试即通过（环境偶发）
@@ -257,29 +257,29 @@ klib 时后端崩。取证对照：上游 renovate 提交 `b9095f6656 "Update ko
 
 ### 9.2 fork 的 `applicationIdSuffix = ".debug"` 撞上游新代码
 
-`app/build.gradle.kts:89` 的 debug 后缀让 fork 的 debug 包名是 `org.tasks.debug`，
+`app/build.gradle.kts:89` 的 debug 后缀让 fork 的 debug 包名是 `com.pisces312.todogit.debug`，
 上游同位置的测试/常量都按"无后缀"写死。两处后果：
 
 1. `RobolectricSmokeTest.androidResourcesAndManifestAreAvailable`（`app/src/test/.../RobolectricSmokeTest.kt:22`）
-   断言 `assertEquals("org.tasks", context.packageName)`，实际
-   `ComparisonFailure: expected:<org.tasks[]> but was:<org.tasks[.debug]>`。这是 jvmTest 唯一失败项。
-   **已修复（2026-10-24）**：断言改为 `if (BuildConfig.DEBUG) "org.tasks.debug" else "org.tasks"`，
+   断言 `assertEquals("com.pisces312.todogit", context.packageName)`，实际
+   `ComparisonFailure: expected:<com.pisces312.todogit[]> but was:<com.pisces312.todogit[.debug]>`。这是 jvmTest 唯一失败项。
+   **已修复（2026-10-24）**：断言改为 `if (BuildConfig.DEBUG) "com.pisces312.todogit.debug" else "com.pisces312.todogit"`，
    既保留上游"合并后的 manifest 与 Android 资源可用"的原意，又把 fork 的 debug 后缀契约钉住。
    本地验证：`./gradlew --continue :app:testGenericDebugUnitTest :app:testGoogleplayDebugUnitTest`
    → BUILD SUCCESSFUL，generic 604 用例 / 0 失败 / 1 skipped，googleplay 605 / 0 / 1
    （与 CI 的用例数一致，CI 报的是 googleplay 605）。
 2. **新 Content Provider API 在 debug 包里调不通**（比测试更实质）。上游 10.19 之前的
    `a15ecea680 "Add new content provider API"` 引入两套必须一致的 authority：
-   - manifest：`android:authorities="${applicationId}.api"`（debug 解析成 `org.tasks.debug.api`）
+   - manifest：`android:authorities="${applicationId}.api"`（debug 解析成 `com.pisces312.todogit.debug.api`）
    - 代码：`kmp/src/commonMain/kotlin/org/tasks/api/TasksContract.kt` 的
      `AUTHORITY = "${TasksBuildConfig.APPLICATION_ID}.api"`，而 android 侧
      `TasksBuildConfig.APPLICATION_ID` 取自 kmp library 的 `BuildConfig`
-     （`kmp/build.gradle.kts` 的 `defaultConfig`，修复前恒为基础 id `org.tasks`；
+     （`kmp/build.gradle.kts` 的 `defaultConfig`，修复前恒为基础 id `com.pisces312.todogit`；
      library 模块不吃 app 的 `applicationIdSuffix`）。
    `TasksApiProvider` 的 `UriMatcher` 也用它（`addURI(TasksContract.AUTHORITY, ...)`）。
-   debug 包里注册 authority 与匹配 authority 不一致 → 外部按 `org.tasks.debug.api` 访问得到
+   debug 包里注册 authority 与匹配 authority 不一致 → 外部按 `com.pisces312.todogit.debug.api` 访问得到
    `Unknown URL`，因此 `TasksApiIntegrationTest` 7 个用例全挂
-   （`Unknown authority org.tasks.api` / `Failed to find provider org.tasks.api for user 0`）。
+   （`Unknown authority com.pisces312.todogit.api` / `Failed to find provider com.pisces312.todogit.api for user 0`）。
    修法沿用第 5.1 节 `opentasks_authority` 的思路：给 kmp 的 `android.buildTypes.debug`
    加 `buildConfigField("String", "APPLICATION_ID", "\"<base>.debug\"")`，
    使 debug 变体的 kmp/data 与 manifest 对齐；release 不变。
@@ -288,7 +288,7 @@ klib 时后端崩。取证对照：上游 renovate 提交 `b9095f6656 "Update ko
    `buildConfigField`。配套改一处：`kmp/src/androidUnitTest/.../TasksContractDocTest.kt` 的
    `everyEndpointIsInTheReference()` 原先断言 `CONTENT_PROVIDER.md` 含
    `TasksContract.AUTHORITY / PERMISSION_READ / PERMISSION_WRITE`，而该文档写的是发布契约
-   （`org.tasks.api`、`org.tasks.permission.*`）；CI 跑的是 `kmp:testDebugUnitTest`，
+   （`com.pisces312.todogit.api`、`com.pisces312.todogit.permission.*`）；CI 跑的是 `kmp:testDebugUnitTest`，
    改了 debug APPLICATION_ID 后这三条必然失败。改为对
    `TasksBuildConfig.APPLICATION_ID.removeSuffix(".debug")` 拼出的 release 标识做断言，
    文档仍是唯一权威契约。
@@ -297,12 +297,12 @@ klib 时后端崩。取证对照：上游 renovate 提交 `b9095f6656 "Update ko
 
    | 检查 | 结果 |
    |---|---|
-   | `kmp/build/generated/source/buildConfig/debug/.../BuildConfig.java` | `APPLICATION_ID = "org.tasks.debug"` |
-   | 同上 release 变体 | `APPLICATION_ID = "org.tasks"`（未受影响） |
+   | `kmp/build/generated/source/buildConfig/debug/.../BuildConfig.java` | `APPLICATION_ID = "com.pisces312.todogit.debug"` |
+   | 同上 release 变体 | `APPLICATION_ID = "com.pisces312.todogit"`（未受影响） |
    | `./gradlew :kmp:testDebugUnitTest` | BUILD SUCCESSFUL，490 用例 / 0 失败 / 0 skipped；`TasksContractDocTest` 6/6，`TasksApi{Read,Write,Batch,Error}Test` 127/127 |
    | `./gradlew :app:assembleGenericDebug -PbuildAbi=arm64-v8a` | BUILD SUCCESSFUL |
-   | 合并后 manifest（`processGenericDebugMainManifest`） | `package="org.tasks.debug"`；`android:authorities="org.tasks.debug.api"`；读写权限均为 `org.tasks.debug.permission.*` —— 与 kmp 侧 `TasksContract` 现在一致 |
-   | 模拟器 `:app:connectedGenericDebugAndroidTest`（pixel6 AVD，API 34） | `TasksApiIntegrationTest` **7/7 通过**（修复前 7/7 挂在 `Unknown authority org.tasks.api`）；`TasksJsonImporterTest` **9/9 通过** |
+   | 合并后 manifest（`processGenericDebugMainManifest`） | `package="com.pisces312.todogit.debug"`；`android:authorities="com.pisces312.todogit.debug.api"`；读写权限均为 `com.pisces312.todogit.debug.permission.*` —— 与 kmp 侧 `TasksContract` 现在一致 |
+   | 模拟器 `:app:connectedGenericDebugAndroidTest`（pixel6 AVD，API 34） | `TasksApiIntegrationTest` **7/7 通过**（修复前 7/7 挂在 `Unknown authority com.pisces312.todogit.api`）；`TasksJsonImporterTest` **9/9 通过** |
 
    **本地跑仪器测试的坑**：必须**构建全部 ABI**（不要带 `-PbuildAbi=arm64-v8a`）。
    本机 AVD 是 `sdk_gphone64_x86_64`，arm64-only APK 靠 native bridge 转译运行时，
@@ -321,7 +321,7 @@ klib 时后端崩。取证对照：上游 renovate 提交 `b9095f6656 "Update ko
    要两个类就分两次跑（或改用 package 过滤）。
 
    `app/src/debug/AndroidManifest.xml` 早先用 `tools:node="remove"` 摘掉 dmfs 库硬编码的
-   `org.tasks.permission.{READ,WRITE}_TASKS`，与本修复方向一致，无需再动。
+   `com.pisces312.todogit.permission.{READ,WRITE}_TASKS`，与本修复方向一致，无需再动。
    `TasksApiIntegrationTest` 已在本机 pixel6 AVD（API 34）上跑通 7/7。
 
 ### 9.3 微软账户导入：fork 行为 vs 上游测试

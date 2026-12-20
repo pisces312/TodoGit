@@ -47,7 +47,7 @@ val defaultPriority: Int? = null
 
 - `Database.version` 98 → 99
 - 新增 `CommonMigrations.MIGRATION_98_99`
-- 构建生成 `data/schemas/org.tasks.data.db.Database/99.json` 并提交
+- 构建生成 `data/schemas/com.pisces312.todogit.data.db.Database/99.json` 并提交
 - 新增迁移测试：旧行保留、新列为 NULL
 
 合并上游时如版本号冲突，将本迁移顺延为下一个版本号并同步修改 `Database.version`。
@@ -136,11 +136,11 @@ priority = if (applyDefaults) {
 
 ### 验证结果（2026-10-22）
 
-- `:data:jvmTest --tests "org.tasks.data.db.CommonMigrationsTest"`：12 项通过
-- `:kmp:jvmTest --tests "org.tasks.viewmodel.TaskEditViewModelTest"`：180 项通过
+- `:data:jvmTest --tests "com.pisces312.todogit.data.db.CommonMigrationsTest"`：12 项通过
+- `:kmp:jvmTest --tests "com.pisces312.todogit.viewmodel.TaskEditViewModelTest"`：180 项通过
 - `:app:compileGenericDebugKotlin -PbuildAbi=arm64-v8a`：通过
 - `:app:compileGenericDebugAndroidTestKotlin -PbuildAbi=arm64-v8a`：通过
-- `data/schemas/org.tasks.data.db.Database/99.json` 已生成
+- `data/schemas/com.pisces312.todogit.data.db.Database/99.json` 已生成
 
 说明：JVM 目标编译到 class 69（JDK 25），本机只有 JDK 21；上述 JVM 测试临时把
 `gradle/libs.versions.toml` 的 `jdk` 调为 21 运行，运行后已还原。Android 仪器测试仅编译，

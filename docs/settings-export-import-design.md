@@ -1,7 +1,7 @@
 # Settings Export/Import Design Document
 
 > **Status**: Implemented  
-> **Scope**: Android app (`org.tasks`) SharedPreferences standalone export/import feature
+> **Scope**: Android app (`com.pisces312.todogit`) SharedPreferences standalone export/import feature
 
 ---
 

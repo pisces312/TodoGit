@@ -1,7 +1,7 @@
 /**
- * Tasks.org Pebble Watch App
+ * TodoGit Pebble Watch App
  *
- * Companion app for Pebble watches. Communicates with the Tasks.org
+ * Companion app for Pebble watches. Communicates with the TodoGit
  * Android app over Bluetooth via AppMessage (PebbleKit Android).
  *
  * Supports all Pebble hardware: aplite, basalt, chalk, diorite, emery.

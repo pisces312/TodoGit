@@ -3,12 +3,12 @@ package com.todoroo.astrid.service
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Alarm.Companion.TYPE_REL_END
-import org.tasks.data.entity.Alarm.Companion.TYPE_REL_START
-import org.tasks.data.entity.Task.Companion.NOTIFY_AFTER_DEADLINE
-import org.tasks.data.entity.Task.Companion.NOTIFY_AT_DEADLINE
-import org.tasks.data.entity.Task.Companion.NOTIFY_AT_START
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_REL_END
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_REL_START
+import com.pisces312.todogit.data.entity.Task.Companion.NOTIFY_AFTER_DEADLINE
+import com.pisces312.todogit.data.entity.Task.Companion.NOTIFY_AT_DEADLINE
+import com.pisces312.todogit.data.entity.Task.Companion.NOTIFY_AT_START
 import java.util.concurrent.TimeUnit
 
 class Upgrade_14_11_Test {

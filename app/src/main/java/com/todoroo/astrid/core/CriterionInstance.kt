@@ -4,9 +4,9 @@ import com.todoroo.astrid.api.BooleanCriterion
 import com.todoroo.astrid.api.CustomFilterCriterion
 import com.todoroo.astrid.api.MultipleSelectCriterion
 import com.todoroo.astrid.api.TextInputCriterion
-import org.tasks.data.UUIDHelper
-import org.tasks.filters.SEPARATOR_ESCAPE
-import org.tasks.filters.SERIALIZATION_SEPARATOR
+import com.pisces312.todogit.data.UUIDHelper
+import com.pisces312.todogit.filters.SEPARATOR_ESCAPE
+import com.pisces312.todogit.filters.SERIALIZATION_SEPARATOR
 
 class CriterionInstance {
     lateinit var criterion: CustomFilterCriterion

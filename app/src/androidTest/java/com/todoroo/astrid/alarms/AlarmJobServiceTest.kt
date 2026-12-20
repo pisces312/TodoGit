@@ -4,15 +4,15 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.tasks.SuspendFreeze.Companion.freezeAt
-import org.tasks.data.createDueDate
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Notification
-import org.tasks.data.entity.Task
-import org.tasks.injection.InjectingTestCase
-import org.tasks.time.DateTime
-import org.tasks.time.DateTimeUtils2
+import com.pisces312.todogit.SuspendFreeze.Companion.freezeAt
+import com.pisces312.todogit.data.createDueDate
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Notification
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.injection.InjectingTestCase
+import com.pisces312.todogit.time.DateTime
+import com.pisces312.todogit.time.DateTimeUtils2
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 

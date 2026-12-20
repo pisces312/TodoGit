@@ -1,16 +1,16 @@
 package com.todoroo.astrid.service
 
-import org.tasks.data.TaskSaver
-import org.tasks.data.dao.AlarmDao
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.dao.GoogleTaskDao
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.entity.CaldavTask
-import org.tasks.data.entity.Task
-import org.tasks.data.getDefaultAlarms
-import org.tasks.filters.CaldavFilter
-import org.tasks.preferences.DefaultFilterProvider
-import org.tasks.preferences.Preferences
+import com.pisces312.todogit.data.TaskSaver
+import com.pisces312.todogit.data.dao.AlarmDao
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.dao.GoogleTaskDao
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.entity.CaldavTask
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.getDefaultAlarms
+import com.pisces312.todogit.filters.CaldavFilter
+import com.pisces312.todogit.preferences.DefaultFilterProvider
+import com.pisces312.todogit.preferences.Preferences
 import javax.inject.Inject
 
 /**

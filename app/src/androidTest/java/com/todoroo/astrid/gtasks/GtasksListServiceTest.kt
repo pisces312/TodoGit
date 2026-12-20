@@ -2,21 +2,21 @@ package com.todoroo.astrid.gtasks
 
 import com.google.api.services.tasks.model.TaskList
 import com.natpryce.makeiteasy.MakeItEasy.with
-import org.tasks.service.TaskDeleter
+import com.pisces312.todogit.service.TaskDeleter
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import org.tasks.broadcast.RefreshBroadcaster
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.entity.CaldavAccount
-import org.tasks.data.entity.CaldavCalendar
-import org.tasks.googleapis.GtasksListService
-import org.tasks.injection.InjectingTestCase
-import org.tasks.makers.RemoteGtaskListMaker
-import org.tasks.makers.RemoteGtaskListMaker.newRemoteList
+import com.pisces312.todogit.broadcast.RefreshBroadcaster
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.CaldavCalendar
+import com.pisces312.todogit.googleapis.GtasksListService
+import com.pisces312.todogit.injection.InjectingTestCase
+import com.pisces312.todogit.makers.RemoteGtaskListMaker
+import com.pisces312.todogit.makers.RemoteGtaskListMaker.newRemoteList
 import javax.inject.Inject
 
 @HiltAndroidTest

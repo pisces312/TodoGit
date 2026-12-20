@@ -1,10 +1,15 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg width="100%" height="100%" viewBox="0 0 48 48" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
-    <g transform="matrix(0.998973,0,0,0.998973,0.0246591,0.0352273)">
-        <path d="M-0.292,-0.292L48.276,-0.276L48.187,48.187L-0.169,48.169L-0.292,-0.292Z" style="fill:rgb(33,150,243);fill-rule:nonzero;"/>
-    </g>
-    <g transform="matrix(1,0,0,1,-1,2)">
-        <path d="M18,32.34L9.66,24L6.83,26.83L18,38L42,14L39.17,11.17L18,32.34Z" style="fill:white;fill-rule:nonzero;"/>
-    </g>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="62" y1="0" x2="46" y2="108">
+      <stop offset="0" stop-color="#1B2A6B"/>
+      <stop offset="1" stop-color="#12A98C"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#bg)"/>
+  <path d="M52.5,35.5 L40.5,35.5 A9.5,9.5 0 0,0 31,45 L31,64 A9.5,9.5 0 0,0 40.5,73.5 L59.5,73.5 A9.5,9.5 0 0,0 69,64 L69,49"
+        fill="none" stroke="#FFFFFF" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M38.5,55 L46.5,64 L67,41"
+        fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="70.5" cy="38" r="5.4" fill="#FFFFFF"/>
 </svg>

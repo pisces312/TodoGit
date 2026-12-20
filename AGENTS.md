@@ -5,11 +5,16 @@
 
 ## 仓库
 
-`pisces312/tasks` —— Tasks.org 的 fork（上游 `tasks/tasks`）。fork 定制：Git 同步（JGit +
-mwiede jsch）、设置导出/导入、debug 红图标与 `.debug` 包名、ABI splits、环境变量签名。
-CI 由 `.github/workflows/fork-check.yml` 在 push 到 main 时触发，只调用上游 `check.yml`
-（lint / jvmTest / iosTest / instrumentedTest×2）；上游 "Assemble bundle" 发布链已在本仓库停用
-（缺签名 secrets），正式版仍走本机 `./build.sh`。
+`pisces312/tasks` —— 已独立化为 **TodoGit**（原 Tasks.org fork，上游 `tasks/tasks`）。
+fork 定制：Git 同步（JGit + mwiede jsch）、设置导出/导入、debug 红图标与 `.debug` 包名、
+ABI splits、环境变量签名。**2026-11-21 决策：不再接收上游修改，改为独立项目、问题用 AI 自修复**；
+改名/改包名/去账户功能的方案见 `D:\workspace\design\TodoGit\todogit-independent-plan.md`，
+已于 2026-11-21 在分支 `todogit-independent` 落地，待合并 `main`。
+CI 由 `.github/workflows/fork-check.yml` 在 push 到 main 时触发，调用本仓库 `check.yml`
+（lint / app 与 data、kmp 单测 / instrumentedTest×2）；正式版仍走本机 `./build.sh`。
+
+**私有文档目录**：本项目设计/方案/调研等私有文档统一存放 `D:\workspace\design\TodoGit\`
+（与其他项目一致，按项目名建目录），不放进本仓库。
 
 ## 常用命令
 
@@ -33,10 +38,8 @@ CI 由 `.github/workflows/fork-check.yml` 在 push 到 main 时触发，只调�
 1. **只 commit，不 push**；push 需用户显式确认。
 2. 破坏性操作（删除分支、`reset --hard`、批量改文件）先说明再执行。
 3. 正式版只构建 `generic` + `arm64-v8a`（`./build.sh` 默认），不要构建其它 flavor / ABI。
-4. 任何 `git merge upstream/main` 之前先读
-   [`docs/upstream-merge-conventions.md`](docs/upstream-merge-conventions.md)；
-   合完必须通过其第 6 节验证（不能只跑 `compile*`），并按第 8 节更新
-   `docs/upstream-sync-YYYY-MM-DD.md` 与 `.workbuddy/memory/`。
+4. **不再合并上游**（2026-11-21 决策）：不执行 `git merge upstream/main`，问题在本仓库用 AI 定位修复。
+   历史合并约定见 [`docs/upstream-merge-conventions.md`](docs/upstream-merge-conventions.md)，仅作归档。
 5. 禁止把密钥、口令、keystore 内容写入仓库。
 6. debug 包名的三处契约（`opentasks_authority`、kmp 的 `APPLICATION_ID`、红图标与权限移除）
    丢一处就会让 debug 包访问正式版的 provider 或让 Content Provider API 静默失效，
@@ -50,8 +53,9 @@ CI 由 `.github/workflows/fork-check.yml` 在 push 到 main 时触发，只调�
 | 构建命令、签名、JDK、ABI、本地跑仪器测试 | [`docs/build-and-environment.md`](docs/build-and-environment.md) |
 | 模拟器上手动验证 UI（装包、驱动、录屏、帧级位移测量） | [`.qoder/skills/tasks-emulator-verify/SKILL.md`](.qoder/skills/tasks-emulator-verify/SKILL.md) |
 | 多语言约定（只维护 en + zh-rCN） | [`docs/i18n.md`](docs/i18n.md) |
-| **合并上游（必读）** | [`docs/upstream-merge-conventions.md`](docs/upstream-merge-conventions.md) |
-| 最近一次合并记录 | [`docs/upstream-sync-2026-11-11.md`](docs/upstream-sync-2026-11-11.md)（前一次 [`2026-10-27`](docs/upstream-sync-2026-10-27.md)，含 CI 复查的是 [`2026-10-19`](docs/upstream-sync-2026-10-19.md)） |
+| **TodoGit 独立化方案（改名/改包名/脱钩）** | `D:\workspace\design\TodoGit\todogit-independent-plan.md`（仓库外，已执行 2026-11-21） |
+| 合并上游（历史归档，不再适用） | [`docs/upstream-merge-conventions.md`](docs/upstream-merge-conventions.md) |
+| 最近一次合并记录（历史） | [`docs/upstream-sync-2026-11-11.md`](docs/upstream-sync-2026-11-11.md) |
 | Git 同步设计 | [`docs/git-sync-design.md`](docs/git-sync-design.md) |
 | 设置导入导出设计 | [`docs/settings-export-import-design.md`](docs/settings-export-import-design.md) |
 | 标题原地编辑 / 子任务标题原地编辑 | [`docs/inline-task-title-editing-design.md`](docs/inline-task-title-editing-design.md) |

@@ -1,0 +1,39 @@
+package com.pisces312.todogit.compose
+
+import com.pisces312.todogit.themes.TasksIcons
+import com.pisces312.todogit.compose.components.SymbolIcon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
+import com.pisces312.todogit.R
+import com.pisces312.todogit.compose.settings.PromptAction
+
+@Composable
+fun DeleteButton(
+    title: String,
+    onDelete: suspend () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var promptDelete by remember { mutableStateOf(false) }
+    IconButton(onClick = { promptDelete = true }) {
+        SymbolIcon(
+            name = TasksIcons.DELETE,
+            contentDescription = stringResource(id = R.string.delete),
+        )
+    }
+    PromptAction(
+        showDialog = promptDelete,
+        title = stringResource(id = R.string.delete_tag_confirmation, title),
+        onAction = {
+            scope.launch { onDelete() }
+            promptDelete = false
+        },
+        onCancel = { promptDelete = false },
+    )
+}

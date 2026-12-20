@@ -1,0 +1,42 @@
+package com.pisces312.todogit.caldav
+
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.QueueDispatcher
+import com.pisces312.todogit.InMemoryDataStore
+import com.pisces312.todogit.auth.TasksServerEnvironment
+import com.pisces312.todogit.http.OkHttpClientFactory
+import com.pisces312.todogit.http.OkHttpKtorClientFactory
+import com.pisces312.todogit.preferences.TasksPreferences
+import com.pisces312.todogit.security.KeyProvider
+import com.pisces312.todogit.security.KeyStoreEncryption
+import javax.crypto.KeyGenerator
+
+fun testEncryption() = KeyStoreEncryption(object : KeyProvider {
+    private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    override fun getKey() = key
+})
+
+fun testClientProvider(
+    preferences: TasksPreferences = TasksPreferences(InMemoryDataStore()),
+    encryption: KeyStoreEncryption = testEncryption(),
+) = CaldavClientProvider(
+    encryption = encryption,
+    tasksPreferences = preferences,
+    environment = TasksServerEnvironment(preferences),
+    httpClientFactory = OkHttpKtorClientFactory(object : OkHttpClientFactory {
+        override suspend fun newClient(
+            foreground: Boolean,
+            cookieKey: String?,
+            block: (OkHttpClient.Builder) -> Unit,
+        ) = OkHttpClient.Builder().followRedirects(false).apply(block).build()
+    }),
+)
+
+fun failFastServer() = MockWebServer().apply { (dispatcher as QueueDispatcher).setFailFast(true) }
+
+fun multiStatus(body: String) = MockResponse()
+    .setResponseCode(207)
+    .setHeader("Content-Type", "text/xml; charset=\"utf-8\"")
+    .setBody(body)

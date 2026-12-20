@@ -1,6 +1,6 @@
 # 架构
 
-多模块 Android 项目，并含 Kotlin Multiplatform 能力（`composeApp` 支持 desktop / iOS）。
+多模块 Android 项目，共享逻辑通过 Kotlin Multiplatform 模块组织。
 
 ## 模块
 
@@ -8,31 +8,24 @@
 |---|---|
 | `app/` | 主 Android 应用（UI、注入、备份、Git 同步等 fork 定制集中在这里） |
 | `data/` | 数据层（Room DB、DAO、实体） |
-| `composeApp/` | Kotlin Multiplatform Compose UI（desktop / iOS） |
+| `composeApp/` | Android Compose UI 应用（`fdroid` 变体） |
 | `kmp/` | KMP 共享代码（CalDAV、ical、API provider、过滤器、时间格式化等） |
 | `icons/` | 应用图标资源 |
-| `wear/` | Android Wear 应用 |
-| `wear-datalayer/` | Wear 数据层（gRPC） |
 
-`kmp` 的目标：`androidTarget`、`jvm`、`iosArm64`、`iosSimulatorArm64`。
+`composeApp` 的目标：`androidTarget`（`fdroid` 变体）；`kmp`、`data`、`cert4android` 保留 `jvm` 目标用于运行单元测试。
 
-## Flavor 与交付
+## 构建变体与交付
 
-- `generic` —— **交付默认**，无 Google 服务。
-- `googleplay` —— Play Services、billing、地图等。
+- `generic` —— 唯一交付变体，无 Google 服务。
+- `composeApp` 使用 `fdroid` 变体，独立于 `app` 构建。
 
 正式版只出 `generic` + `arm64-v8a`，命令与产物路径见
 [`build-and-environment.md`](build-and-environment.md#交付形态固定)。
 
-`generic` 不含 `play-services-oss-licenses`（该依赖是 `googleplayImplementation`），因此
-"第三方许可证"入口按 Activity 可解析性隐藏（`HelpAndFeedback.canOpenThirdPartyLicenses()`）；
-上游只用 `isGooglePlay` 判断，没有这一步，合上游时要确认它没被覆盖掉。
-
-按 flavor 划分的 source set：
+source set：
 
 - `main/` —— 共享代码
-- `generic/` —— 仅 generic flavor
-- `googleplay/` —— 仅 googleplay flavor（Play Services、billing、地图）
+- `generic/` —— Android generic 变体实现
 
 ## 关键技术
 
@@ -44,7 +37,7 @@
 
 ## debug 变体的包名契约（fork 定制，容易踩）
 
-debug 包名是 `org.tasks.debug`（`applicationIdSuffix = ".debug"`），可与正式版共存。以下三处
+debug 包名是 `com.pisces312.todogit.debug`（`applicationIdSuffix = ".debug"`），可与正式版共存。以下三处
 **必须同时成立**，否则 debug 包会去访问正式版的 provider / Content Provider API 会静默失效：
 
 1. `app/build.gradle.kts` 的 `buildTypes.debug` 保留
@@ -54,8 +47,8 @@ debug 包名是 `org.tasks.debug`（`applicationIdSuffix = ".debug"`），可与
 2. `kmp/build.gradle.kts` 的 `android.buildTypes.debug` 保留
    `buildConfigField("String", "APPLICATION_ID", "\"<base>.debug\"")`。
    library 模块不吃 app 的 `applicationIdSuffix`，少了它 `TasksContract.AUTHORITY` /
-   `PERMISSION_*` 在 debug 包里仍指向 `org.tasks.api`，与合并清单注册的
-   `org.tasks.debug.api` 不一致，`TasksApiProvider` 的 `UriMatcher` 匹配不上。
+   `PERMISSION_*` 在 debug 包里仍指向 `com.pisces312.todogit.api`，与合并清单注册的
+   `com.pisces312.todogit.debug.api` 不一致，`TasksApiProvider` 的 `UriMatcher` 匹配不上。
 3. `app/src/debug/AndroidManifest.xml` 保留红图标 `@mipmap/ic_launcher_red`（含
    `activity-alias` 的 `tools:replace`）与 dmfs 硬编码权限的 `tools:node="remove"`。
 
@@ -69,8 +62,8 @@ debug 包名是 `org.tasks.debug`（`applicationIdSuffix = ".debug"`），可与
   → `com.todoroo.astrid.activity.MainActivity` → NavHost `HomeDestination`
   → `HomeScreen.kt`（`ListDetailPaneScaffold`）→ list pane 内嵌 `TaskListFragment`（RecyclerView）
   → `TaskViewHolder` + `task_adapter_row.xml`；detail pane 是 `TaskEditFragment`。
-- `app` 模块只依赖 `data` + `kmp`，**不依赖 composeApp**；`composeApp` 的 `App.kt` /
-  `TaskRow.kt` 只服务 desktop / iOS 构建，不在手机 APK 里。**对着 TaskRow.kt 分析手机 UI
+- `app` 模块只依赖 `data` + `kmp`，**不依赖 composeApp**；`composeApp` 是独立的 Android Compose
+  应用（`fdroid` 变体），其 `App.kt` / `TaskRow.kt` 不在主 APK 里。**对着 TaskRow.kt 分析手机 UI
   是错的**（2026-10-27 踩过：把 KMP UI 当成了生效实现）。
 - 上游正在把 Android 迁往 KMP UI；迁移完成前 UI 定制都落在 `TaskViewHolder` /
   `task_adapter_row.xml`，切换后需要在新 `TaskRow` 复刻（轻交互定制复刻成本低，

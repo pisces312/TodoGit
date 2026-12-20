@@ -18,7 +18,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import java.util.LinkedList;
 import java.util.List;
-import org.tasks.R;
+import com.pisces312.todogit.R;
 
 /** Dialog box with an arbitrary number of number pickers */
 class NNumberPickerDialog extends AlertDialog implements OnClickListener {

@@ -17,20 +17,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.tasks.R
-import org.tasks.analytics.Firebase
-import org.tasks.caldav.TasksAccountDataRepository
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.entity.CaldavAccount
-import org.tasks.data.entity.Task
-import org.tasks.data.getOrCreateLocalAccount
-import org.tasks.filters.Filter
-import org.tasks.filters.SearchFilter
-import org.tasks.preferences.DefaultFilterProvider
-import org.tasks.preferences.TasksPreferences
-import org.tasks.viewmodel.OnboardingRouting
-import org.tasks.viewmodel.OnboardingState
-import org.tasks.viewmodel.DrawerViewModel
+import com.pisces312.todogit.R
+import com.pisces312.todogit.analytics.Firebase
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.getOrCreateLocalAccount
+import com.pisces312.todogit.filters.Filter
+import com.pisces312.todogit.filters.SearchFilter
+import com.pisces312.todogit.preferences.DefaultFilterProvider
+import com.pisces312.todogit.preferences.TasksPreferences
+import com.pisces312.todogit.viewmodel.OnboardingRouting
+import com.pisces312.todogit.viewmodel.OnboardingState
+import com.pisces312.todogit.viewmodel.DrawerViewModel
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -40,7 +39,6 @@ class MainActivityViewModel @Inject constructor(
     private val defaultFilterProvider: DefaultFilterProvider,
     @ApplicationContext private val applicationContext: Context,
     private val caldavDao: CaldavDao,
-    private val accountDataRepository: TasksAccountDataRepository,
     private val firebase: Firebase,
     private val tasksPreferences: TasksPreferences,
     val drawerViewModel: DrawerViewModel,
@@ -90,7 +88,7 @@ class MainActivityViewModel @Inject constructor(
         needsCloudOnboarding: Boolean?,
         isImporting: Boolean,
     ): OnboardingRouting {
-        val routing = org.tasks.viewmodel.routeOnboarding(
+        val routing = com.pisces312.todogit.viewmodel.routeOnboarding(
             OnboardingState(wasInOnboarding, wasInCloudOnboarding),
             hasAccount,
             needsCloudOnboarding,
@@ -145,15 +143,7 @@ class MainActivityViewModel @Inject constructor(
 
     suspend fun getOrCreateLocalAccount(): CaldavAccount = caldavDao.getOrCreateLocalAccount()
 
-    suspend fun isTasksGuest(): Boolean =
-        try {
-            val response = accountDataRepository.getAccountResponse()
-                ?: accountDataRepository.fetchAndCache()
-            response?.guest ?: false
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to check guest status")
-            false
-        }
+    suspend fun isTasksGuest(): Boolean = false
 
     fun openLastViewedFilter() = viewModelScope.launch {
         setFilter(defaultFilterProvider.getLastViewedFilter())

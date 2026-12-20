@@ -2,15 +2,15 @@
 
 package com.todoroo.astrid.service
 
-import org.tasks.R
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Alarm.Companion.whenDue
-import org.tasks.data.entity.Alarm.Companion.whenOverdue
-import org.tasks.data.entity.Alarm.Companion.whenStarted
-import org.tasks.data.entity.Task.Companion.NOTIFY_AFTER_DEADLINE
-import org.tasks.data.entity.Task.Companion.NOTIFY_AT_DEADLINE
-import org.tasks.data.entity.Task.Companion.NOTIFY_AT_START
-import org.tasks.preferences.Preferences
+import com.pisces312.todogit.R
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Alarm.Companion.whenDue
+import com.pisces312.todogit.data.entity.Alarm.Companion.whenOverdue
+import com.pisces312.todogit.data.entity.Alarm.Companion.whenStarted
+import com.pisces312.todogit.data.entity.Task.Companion.NOTIFY_AFTER_DEADLINE
+import com.pisces312.todogit.data.entity.Task.Companion.NOTIFY_AT_DEADLINE
+import com.pisces312.todogit.data.entity.Task.Companion.NOTIFY_AT_START
+import com.pisces312.todogit.preferences.Preferences
 import javax.inject.Inject
 
 class Upgrade_14_11 @Inject constructor(

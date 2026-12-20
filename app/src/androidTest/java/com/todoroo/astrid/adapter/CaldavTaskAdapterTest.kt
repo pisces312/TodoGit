@@ -2,23 +2,23 @@ package com.todoroo.astrid.adapter
 
 import com.natpryce.makeiteasy.MakeItEasy.with
 import com.natpryce.makeiteasy.PropertyValue
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.TaskMover
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.TaskMover
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
-import org.tasks.LocalBroadcastManager
-import org.tasks.data.*
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.dao.DirtyDao
-import org.tasks.data.dao.GoogleTaskDao
-import org.tasks.data.entity.CaldavAccount
-import org.tasks.data.entity.CaldavTask
-import org.tasks.injection.InjectingTestCase
-import org.tasks.makers.TaskContainerMaker.PARENT
-import org.tasks.makers.TaskContainerMaker.newTaskContainer
+import com.pisces312.todogit.LocalBroadcastManager
+import com.pisces312.todogit.data.*
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.dao.DirtyDao
+import com.pisces312.todogit.data.dao.GoogleTaskDao
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.CaldavTask
+import com.pisces312.todogit.injection.InjectingTestCase
+import com.pisces312.todogit.makers.TaskContainerMaker.PARENT
+import com.pisces312.todogit.makers.TaskContainerMaker.newTaskContainer
 import javax.inject.Inject
 
 @HiltAndroidTest

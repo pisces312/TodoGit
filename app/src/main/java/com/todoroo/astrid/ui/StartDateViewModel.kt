@@ -5,14 +5,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.tasks.R
-import org.tasks.data.entity.Task
-import org.tasks.compose.pickers.NO_DAY
-import org.tasks.compose.pickers.NO_TIME
-import org.tasks.compose.pickers.initialStartSelection
-import org.tasks.compose.pickers.resolveStartDate
-import org.tasks.compose.pickers.startDayOf
-import org.tasks.preferences.Preferences
+import com.pisces312.todogit.R
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.compose.pickers.NO_DAY
+import com.pisces312.todogit.compose.pickers.NO_TIME
+import com.pisces312.todogit.compose.pickers.initialStartSelection
+import com.pisces312.todogit.compose.pickers.resolveStartDate
+import com.pisces312.todogit.compose.pickers.startDayOf
+import com.pisces312.todogit.preferences.Preferences
 import javax.inject.Inject
 
 @HiltViewModel

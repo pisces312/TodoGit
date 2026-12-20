@@ -3,10 +3,10 @@ package com.todoroo.astrid.adapter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.mockito.kotlin.mock
-import org.tasks.data.TaskContainer
-import org.tasks.data.entity.CaldavAccount
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_GOOGLE_TASKS
-import org.tasks.data.entity.Task
+import com.pisces312.todogit.data.TaskContainer
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_GOOGLE_TASKS
+import com.pisces312.todogit.data.entity.Task
 
 class TaskAdapterIndentTest {
     private lateinit var rows: List<TaskContainer>

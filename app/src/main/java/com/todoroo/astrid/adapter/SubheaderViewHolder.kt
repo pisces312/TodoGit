@@ -6,9 +6,9 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
-import org.tasks.R
-import org.tasks.databinding.FilterAdapterSubheaderBinding
-import org.tasks.filters.NavigationDrawerSubheader
+import com.pisces312.todogit.R
+import com.pisces312.todogit.databinding.FilterAdapterSubheaderBinding
+import com.pisces312.todogit.filters.NavigationDrawerSubheader
 
 internal class SubheaderViewHolder(
     itemView: View,

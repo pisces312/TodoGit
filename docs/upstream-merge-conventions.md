@@ -76,7 +76,7 @@ comm -12 /tmp/fork.txt /tmp/up.txt
 | `TasksJsonImporter.kt` | **直接采用上游版本**。fork 曾在此叠加"导入时跳过 Microsoft 账户并把其日历改挂本地账户"（`8ddde1750e` / `bd189c39dd`），已于 2026-10-24 revert：备份不含凭据（`CaldavAccount.password` 是 `@Transient`），还原出的 Microsoft 账户本来就要手动登录，而这段定制会让上游 `TasksJsonImporterTest.deduplicateMicrosoftByUsername` 每次合并都红。理由详见 [`upstream-sync-2026-10-19.md`](./upstream-sync-2026-10-19.md) 9.3 |
 | `BackupsViewModel.kt` | 保留设置导出/导入；上游改 `suspend` 就跟着改；上游删除的 `p_*` 键要从忽略表移除 |
 | `strings.xml` / `values-zh-rCN` | 保留 `git_sync*` 与设置导入导出文案；上游删除的条目照删 |
-| `app/google-services.json` | 上游从 `app/src/debug/` 移到 `app/` 后，必须同时登记 `org.tasks` 与 `org.tasks.debug` 两个 client |
+| `app/google-services.json` | 上游从 `app/src/debug/` 移到 `app/` 后，必须同时登记 `com.pisces312.todogit` 与 `com.pisces312.todogit.debug` 两个 client |
 | `app/src/androidTest/**` 符号链接 | Windows 不支持，接受上游删除，使用 `app/src/sharedTest/java` |
 
 ## 5. 合并后必查清单（7 项）
@@ -84,7 +84,7 @@ comm -12 /tmp/fork.txt /tmp/up.txt
 ### 5.1 debug 变体的 `opentasks_authority`（最容易丢）
 
 - 位置：`app/build.gradle.kts` → `buildTypes.debug { resValue("string", "opentasks_authority", "<applicationId>.debug.opentasks") }`
-- 原因：上游在 `defaultConfig` 用 `resValue(..., "$applicationId.opentasks")` 生成，`$applicationId` 在**配置期**求值，只等于基础包名 `org.tasks`，**不含** `applicationIdSuffix = ".debug"`。
+- 原因：上游在 `defaultConfig` 用 `resValue(..., "$applicationId.opentasks")` 生成，`$applicationId` 在**配置期**求值，只等于基础包名 `com.pisces312.todogit`，**不含** `applicationIdSuffix = ".debug"`。
 - 丢失后果：debug 包解析到 release 应用的 dmfs provider → `SecurityException`（历史上由 `55a0fbe0da` 修复）。
 - **陷阱**：在 `app/src/debug/res/values/keys.xml` 里写同名 `<string>` **无效**——生成的 `resValue` 资源优先级更高（实测 `aapt2 dump resources` 仍是旧值）。覆盖必须写在 `buildTypes.debug` 里。
 - 验证：
@@ -93,21 +93,21 @@ comm -12 /tmp/fork.txt /tmp/up.txt
   ./gradlew :app:processGenericDebugResources -PbuildAbi=arm64-v8a
   AAPT2=$ANDROID_HOME/build-tools/37.0.0/aapt2
   $AAPT2 dump resources app/build/intermediates/linked_resources_binary_format/genericDebug/processGenericDebugResources/*.ap_ | grep -A1 string/opentasks_authority
-  # 期望 "org.tasks.debug.opentasks"；release 变体为 "org.tasks.opentasks"
+  # 期望 "com.pisces312.todogit.debug.opentasks"；release 变体为 "com.pisces312.todogit.opentasks"
   ```
 
 ### 5.2 debug 独立包名与图标
 
 - `applicationIdSuffix = ".debug"` 在；
 - 合并清单 `android:icon` / `android:roundIcon` 为 `@mipmap/ic_launcher_red`；
-- 清单中不存在 `org.tasks.permission.*`，自定义权限为 `org.tasks.debug.permission.*`；
+- 清单中不存在 `com.pisces312.todogit.permission.*`，自定义权限为 `com.pisces312.todogit.debug.permission.*`；
 - `kmp/build.gradle.kts` 的 `android.buildTypes.debug` 里有
   `buildConfigField("String", "APPLICATION_ID", "\"<base>.debug\"")`。
   library 模块不吃 app 的 `applicationIdSuffix`，少了这行则 `TasksContract.AUTHORITY` /
-  `PERMISSION_*` 在 debug 包里仍指向 `org.tasks.api` 与 `org.tasks.permission.*`，
-  与合并清单注册的 `org.tasks.debug.api` 不一致 → `TasksApiProvider` 的 `UriMatcher` 匹配不上，
+  `PERMISSION_*` 在 debug 包里仍指向 `com.pisces312.todogit.api` 与 `com.pisces312.todogit.permission.*`，
+  与合并清单注册的 `com.pisces312.todogit.debug.api` 不一致 → `TasksApiProvider` 的 `UriMatcher` 匹配不上，
   debug 包的 Content Provider API 实际不可用（表现为 `TasksApiIntegrationTest` 全挂
-  `Unknown authority org.tasks.api`）。改完跑 `:kmp:testDebugUnitTest`；
+  `Unknown authority com.pisces312.todogit.api`）。改完跑 `:kmp:testDebugUnitTest`；
   注意 `TasksContractDocTest` 断言的是去掉 `.debug` 后缀的 release 标识，
   因为 `CONTENT_PROVIDER.md` 记录的是对外发布契约。
 
@@ -126,7 +126,7 @@ comm -12 /tmp/fork.txt /tmp/up.txt
 
 ### 5.4 google-services 双 client
 
-`app/google-services.json` 内 `package_name` 必须同时出现 `org.tasks` 与 `org.tasks.debug`，
+`app/google-services.json` 内 `package_name` 必须同时出现 `com.pisces312.todogit` 与 `com.pisces312.todogit.debug`，
 否则某个变体的 `processGoogleServices*` 会 `No matching client found`。
 
 ### 5.5 版本号

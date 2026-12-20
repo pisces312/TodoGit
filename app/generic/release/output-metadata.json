@@ -4,7 +4,7 @@
     "type": "APK",
     "kind": "Directory"
   },
-  "applicationId": "org.tasks.ak",
+  "applicationId": "com.pisces312.todogit.ak",
   "variantName": "genericRelease",
   "elements": [
     {

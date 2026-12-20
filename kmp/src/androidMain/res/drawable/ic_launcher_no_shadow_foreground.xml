@@ -1,15 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  TodoGit launcher icon foreground (Android adaptive icon, 108x108dp).
+  Scheme 1 "Checkbox Branch": a rounded checkbox outline opens at the top-right
+  corner; the check mark sweeps out through the gap and lands on a solid commit
+  node (todo list + git commit/sync). Artwork stays inside the 66dp safe zone.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-  <group android:scaleX="1.299375"
-      android:scaleY="1.299375"
-      android:translateX="22.2375"
-      android:translateY="21.94875">
-    <path
-        android:pathData="M18,32.34L9.66,24L6.83,26.83L18,38L42,14L39.17,11.17L18,32.34Z"
-        android:fillColor="#ffffff"
-        android:fillType="nonZero"/>
-  </group>
+
+  <!-- checkbox outline: 38x38dp, corner radius 9.5dp, stroke 5.8dp, open top-right -->
+  <path
+      android:pathData="M52.5,35.5 L40.5,35.5 A9.5,9.5 0 0,0 31,45 L31,64 A9.5,9.5 0 0,0 40.5,73.5 L59.5,73.5 A9.5,9.5 0 0,0 69,64 L69,49"
+      android:fillColor="#00000000"
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="5.8"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"/>
+
+  <!-- check mark sweeping out through the gap, stroke 8.0dp -->
+  <path
+      android:pathData="M38.5,55 L46.5,64 L67,41"
+      android:fillColor="#00000000"
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="8"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"/>
+
+  <!-- commit node at (70.5, 38), radius 5.4dp -->
+  <path
+      android:pathData="M65.1,38 a5.4,5.4 0 1,0 10.8,0 a5.4,5.4 0 1,0 -10.8,0 Z"
+      android:fillColor="#FFFFFF"/>
 </vector>

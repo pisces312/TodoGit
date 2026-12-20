@@ -1,16 +1,16 @@
 package com.todoroo.astrid.subtasks
 
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.fetchFiltered
-import org.tasks.data.entity.Task
-import org.tasks.data.entity.Task.Companion.isValidUuid
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.fetchFiltered
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.entity.Task.Companion.isValidUuid
 import org.json.JSONArray
 import org.json.JSONException
-import org.tasks.Strings.isNullOrEmpty
-import org.tasks.data.entity.TaskListMetadata
-import org.tasks.data.dao.TaskListMetadataDao
-import org.tasks.db.QueryUtils.showHiddenAndCompleted
-import org.tasks.filters.AstridOrderingFilter
+import com.pisces312.todogit.Strings.isNullOrEmpty
+import com.pisces312.todogit.data.entity.TaskListMetadata
+import com.pisces312.todogit.data.dao.TaskListMetadataDao
+import com.pisces312.todogit.db.QueryUtils.showHiddenAndCompleted
+import com.pisces312.todogit.filters.AstridOrderingFilter
 import timber.log.Timber
 import java.util.*
 import javax.inject.Inject

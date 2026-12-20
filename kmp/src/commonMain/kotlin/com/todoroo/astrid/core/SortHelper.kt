@@ -1,16 +1,16 @@
 package com.todoroo.astrid.core
 
-import org.tasks.data.dao.ORDER_BY_MANUAL
-import org.tasks.data.entity.CaldavCalendar
-import org.tasks.data.entity.Task
-import org.tasks.data.sql.Functions.upper
-import org.tasks.data.sql.Order
-import org.tasks.data.sql.Order.Companion.asc
-import org.tasks.data.sql.Order.Companion.desc
-import org.tasks.data.sql.OrderType
-import org.tasks.db.QueryUtils.showCompleted
-import org.tasks.db.QueryUtils.showHidden
-import org.tasks.preferences.QueryPreferences
+import com.pisces312.todogit.data.dao.ORDER_BY_MANUAL
+import com.pisces312.todogit.data.entity.CaldavCalendar
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.sql.Functions.upper
+import com.pisces312.todogit.data.sql.Order
+import com.pisces312.todogit.data.sql.Order.Companion.asc
+import com.pisces312.todogit.data.sql.Order.Companion.desc
+import com.pisces312.todogit.data.sql.OrderType
+import com.pisces312.todogit.db.QueryUtils.showCompleted
+import com.pisces312.todogit.db.QueryUtils.showHidden
+import com.pisces312.todogit.preferences.QueryPreferences
 
 object SortHelper {
     const val GROUP_NONE: Int = -1

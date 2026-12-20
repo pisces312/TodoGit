@@ -1,0 +1,20 @@
+package com.pisces312.todogit.compose.settings
+
+import androidx.compose.runtime.Composable
+import org.jetbrains.compose.resources.stringResource
+import com.pisces312.todogit.TasksUrls
+import todogit.kmp.generated.resources.Res
+import todogit.kmp.generated.resources.wrong_account_message
+import todogit.kmp.generated.resources.wrong_account_message_unknown
+
+@Composable
+fun conflictingAccountMessage(existingAccount: String?): String =
+    if (existingAccount.isNullOrBlank()) {
+        stringResource(Res.string.wrong_account_message_unknown, TasksUrls.SUPPORT_EMAIL)
+    } else {
+        stringResource(
+            Res.string.wrong_account_message,
+            existingAccount,
+            TasksUrls.SUPPORT_EMAIL,
+        )
+    }
