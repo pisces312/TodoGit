@@ -1,21 +1,27 @@
 # TodoGit
 
-A local-first to-do list app with Git sync. No cloud accounts, no subscriptions, no telemetry.
+TodoGit is a free, open-source task manager for Android. Your tasks live on your device
+and are available offline without signing in. Use Git sync to keep a versioned copy
+in a repository you choose.
 
-TodoGit is a modified version of [Tasks.org](https://github.com/tasks/tasks) (GPL-3.0), forked and
-independently maintained by pisces312 since 2026-11-21. Changes include renaming, a new
-application ID, removal of cloud account / subscription / sync features, and removal of
-Firebase and OAuth integrations. See [NOTICE](NOTICE) for details.
+## Added in TodoGit
 
-## Features
+- **Git sync.** Send readable JSON task snapshots to your own Git remote over SSH.
+  Each commit records what changed. Open **Settings → Backups → Git Sync** to configure it.
+- **Inline editing.** Edit task and subtask titles where they appear. Use the arrow
+  at the end of a task row to open its details.
+- **Faster subtask management.** Add subtasks directly from the list and delete all
+  completed subtasks for a task in one action.
+- **Per-list defaults.** Choose the default priority for new tasks in each list.
+- **Portable settings.** Export and import app settings separately from task backups.
 
-- Local task lists, subtasks, reminders, recurring tasks, filters and widgets
-- Git-based backup and sync (JGit + jsch)
-- Settings export / import
-- Core task management works offline without an account
+TodoGit also includes task lists, recurring tasks, reminders, tags, filters, and home-screen widgets.
 
-Git sync uses your configured Git remote. Maps and address lookup use online services,
-including OpenStreetMap and the Tasks.org Nominatim endpoint.
+## Data and accounts
+
+TodoGit has no app account, paid tier, or telemetry. Git sync uses the SSH key and remote
+you configure. Maps and address lookup use online services, including OpenStreetMap and
+the Tasks.org Nominatim endpoint.
 The release build also supports system-managed backups when Android backup is enabled.
 
 ## Build
@@ -34,12 +40,9 @@ TodoGit (`com.pisces312.todogit`) installs alongside Tasks.org (`org.tasks`). To
 local tasks, export a JSON backup in the old app and restore it in TodoGit.
 Cloud accounts from the old app cannot sync in TodoGit.
 
-## License
+## Upstream and license
 
-TodoGit is licensed under GPL-3.0. The original Tasks.org source is copyright of its
-respective authors; see [LICENSE](LICENSE) for the full text and [NOTICE](NOTICE) for
-attribution and modification notices. These documents are also available offline under
-**Settings → About**.
-
-This is an independent fork and is not affiliated with or endorsed by Tasks.org.
-Do not use the Tasks.org name, logo or trademarks to promote this build.
+TodoGit is an independently maintained fork of [Tasks.org](https://github.com/tasks/tasks)
+by [pisces312](https://github.com/pisces312), licensed under GPL-3.0. The original source
+is copyright of its respective authors. See [LICENSE](LICENSE) and [NOTICE](NOTICE)
+for the license and attribution. Both are also available offline under **Settings → About**.

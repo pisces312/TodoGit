@@ -8,7 +8,7 @@ Upstream source: https://github.com/tasks/tasks
 Tasks.org is based on the open-source Astrid Android app, with portions
 copyright (c) 2012 Todoroo Inc. Source files retain their original notices.
 
-TodoGit source: https://github.com/pisces312/tasks
+TodoGit source: https://github.com/pisces312/TodoGit
 TodoGit is distributed under GPL-3.0 and comes without warranty.
 
 Modifications by pisces312, beginning 2026-11-21:
@@ -18,7 +18,8 @@ Modifications by pisces312, beginning 2026-11-21:
   - Removed Firebase, PostHog and OAuth integrations
   - Replaced the launcher icon
 
-TodoGit also carries forward the fork's Git sync and settings export/import.
+TodoGit also carries forward the fork's Git sync, settings export/import,
+inline title editing, subtask shortcuts, and per-list priority defaults.
 
 TodoGit is an independent fork and is not affiliated with or endorsed by Tasks.org.
 The Tasks.org name and trademarks are not used to promote this build.

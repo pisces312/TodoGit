@@ -1,1 +1,1 @@
-Local-first task lists with Git sync. No accounts, ads, or telemetry.
+Free Android task lists with Git sync. No app account required.

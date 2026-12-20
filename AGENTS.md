@@ -5,13 +5,13 @@
 
 ## 仓库
 
-`pisces312/tasks` —— 已独立化为 **TodoGit**（原 Tasks.org fork，上游 `tasks/tasks`）。
+`pisces312/TodoGit` —— 已独立化为 **TodoGit**（原 Tasks.org fork，上游 `tasks/tasks`）。
 fork 定制：Git 同步（JGit + mwiede jsch）、设置导出/导入、debug 红图标与 `.debug` 包名、
 ABI splits、环境变量签名。**2026-11-21 决策：不再接收上游修改，改为独立项目、问题用 AI 自修复**；
 改名/改包名/去账户功能的方案见 `D:\workspace\design\TodoGit\todogit-independent-plan.md`，
-已于 2026-11-21 在分支 `todogit-independent` 落地，待合并 `main`。
+独立化改动在 `todogit-independent` 分支实现，随后合入 `main`。
 CI 由 `.github/workflows/fork-check.yml` 在 push 到 main 时触发，调用本仓库 `check.yml`
-（lint / app 与 data、kmp 单测 / instrumentedTest×2）；正式版仍走本机 `./build.sh`。
+（lint / app 与 data、kmp 单测 / Android 仪器测试）；正式版仍走本机 `./build.sh`。
 
 **私有文档目录**：本项目设计/方案/调研等私有文档统一存放 `D:\workspace\design\TodoGit\`
 （与其他项目一致，按项目名建目录），不放进本仓库。
@@ -59,4 +59,4 @@ CI 由 `.github/workflows/fork-check.yml` 在 push 到 main 时触发，调用�
 | Git 同步设计 | [`docs/git-sync-design.md`](docs/git-sync-design.md) |
 | 设置导入导出设计 | [`docs/settings-export-import-design.md`](docs/settings-export-import-design.md) |
 | 标题原地编辑 / 子任务标题原地编辑 | [`docs/inline-task-title-editing-design.md`](docs/inline-task-title-editing-design.md) |
-| 列表页快捷添加子任务入口（已设计未实现） | [`docs/subtask-quick-add-design.md`](docs/subtask-quick-add-design.md) |
+| 列表页快捷添加子任务入口 | [`docs/subtask-quick-add-design.md`](docs/subtask-quick-add-design.md) |

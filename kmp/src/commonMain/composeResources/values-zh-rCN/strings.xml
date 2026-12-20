@@ -161,6 +161,10 @@
     <string name="backup_BPr_header">备份</string>
     <string name="preferences_advanced">高级</string>
     <string name="about">关于</string>
+    <string name="about_product_title">免费的 Android 任务工具</string>
+    <string name="about_product_summary">无需注册或登录账号，离线也能管理任务。</string>
+    <string name="about_fork_features_title">TodoGit 新增与改进</string>
+    <string name="about_fork_features">• 通过 SSH 将任务同步到自己的 Git 仓库\n• 原地编辑任务和子任务标题\n• 在列表里添加子任务，一键清理已完成的子任务\n• 为每个清单设置默认优先级\n• 导出和导入应用设置</string>
     <string name="about_source_code">TodoGit 源码</string>
     <string name="about_source_summary">由 pisces312 修改并独立维护</string>
     <string name="about_upstream_summary">由 Alex Baker 和贡献者开发，源自 Astrid</string>

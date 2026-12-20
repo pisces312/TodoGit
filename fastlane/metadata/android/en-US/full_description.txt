@@ -1,26 +1,17 @@
-TodoGit is a local-first, open-source to-do app with built-in Git sync. It stores tasks locally and supports export and restore.
+TodoGit is a free, open-source task manager for Android. Manage tasks offline without an app account and use Git sync with a repository you choose.
 
-* Nested subtasks with unlimited depth
-* Powerful repeating task options
-* Flexible reminders and recurring notifications
-* Tags, filters, and full-text search
-* Custom list icons and colors
-* Home-screen widgets
-* Add tasks and list reminders from Tasker
-* Settings export and import
-* Git-based backup and sync with any Git remote
-* Manage local tasks offline without an account
+* Save versioned JSON task snapshots to a Git remote over SSH
+* Edit task and subtask titles in place
+* Add subtasks from the list and clear completed subtasks in one action
+* Set a default priority for each list
+* Export and import app settings
+* Organize tasks with tags, filters, recurring reminders, and home-screen widgets
 
-Git sync connects to the remote you configure. Maps and address lookup use online services.
+Git sync uses the SSH key and remote you configure. Maps and address lookup use online services.
 Android can back up task data through its system backup service when enabled.
 
-TodoGit respects your privacy:
-- No advertisements
-- No subscription or paid tiers
-- No account sign-in required
-- No telemetry or tracking
-- Your data stays under your control
+The app has no ads, paid tiers, or telemetry.
 
 TodoGit is a modified fork of Tasks.org, licensed under GPL-3.0.
-Source code: https://github.com/pisces312/tasks
-License: https://github.com/pisces312/tasks/blob/main/LICENSE
+Source code: https://github.com/pisces312/TodoGit
+License: https://github.com/pisces312/TodoGit/blob/main/LICENSE

@@ -24,9 +24,13 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.pisces312.todogit.themes.TasksIcons
 import org.jetbrains.compose.resources.stringResource
 import todogit.kmp.generated.resources.Res
+import todogit.kmp.generated.resources.about_fork_features
+import todogit.kmp.generated.resources.about_fork_features_title
 import todogit.kmp.generated.resources.about_git_sync_licenses
 import todogit.kmp.generated.resources.about_gpl_summary
 import todogit.kmp.generated.resources.about_notice
+import todogit.kmp.generated.resources.about_product_summary
+import todogit.kmp.generated.resources.about_product_title
 import todogit.kmp.generated.resources.about_source_code
 import todogit.kmp.generated.resources.about_source_summary
 import todogit.kmp.generated.resources.about_upstream_summary
@@ -64,6 +68,22 @@ fun HelpAndFeedbackScreen(
                 title = stringResource(Res.string.app_name),
                 summary = stringResource(Res.string.version_string, versionName),
             )
+            PreferenceRow(
+                title = stringResource(Res.string.about_product_title),
+                summary = stringResource(Res.string.about_product_summary),
+                titleMaxLines = Int.MAX_VALUE,
+                summaryMaxLines = Int.MAX_VALUE,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(SettingsContentPadding))
+
+        SettingsItemCard(modifier = Modifier.padding(horizontal = SettingsContentPadding)) {
+            PreferenceRow(
+                title = stringResource(Res.string.about_fork_features_title),
+                summary = stringResource(Res.string.about_fork_features),
+                summaryMaxLines = Int.MAX_VALUE,
+            )
         }
 
         Spacer(modifier = Modifier.height(SettingsContentPadding))
@@ -74,7 +94,7 @@ fun HelpAndFeedbackScreen(
                 summary = stringResource(Res.string.about_source_summary),
                 summaryMaxLines = Int.MAX_VALUE,
                 icon = TasksIcons.OPEN_IN_NEW,
-                onClick = { uriHandler.openUri("https://github.com/pisces312/tasks") },
+                onClick = { uriHandler.openUri("https://github.com/pisces312/TodoGit") },
             )
             PreferenceRow(
                 title = "Tasks.org",
