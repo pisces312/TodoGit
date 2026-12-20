@@ -1,5 +1,7 @@
 # TodoGit
 
+**English** · [简体中文](README.zh-CN.md)
+
 TodoGit is a free, open-source task manager for Android. Your tasks live on your device
 and are available offline without signing in. Use Git sync to keep a versioned copy
 in a repository you choose.
