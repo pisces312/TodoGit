@@ -2,8 +2,8 @@
 
 package com.todoroo.astrid.service
 
-import org.tasks.data.dao.FilterDao
-import org.tasks.filters.FilterCriteriaProvider
+import com.pisces312.todogit.data.dao.FilterDao
+import com.pisces312.todogit.filters.FilterCriteriaProvider
 import javax.inject.Inject
 
 class Upgrade_13_2 @Inject constructor(

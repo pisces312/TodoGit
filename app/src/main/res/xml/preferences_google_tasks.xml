@@ -4,7 +4,7 @@
   xmlns:tools="http://schemas.android.com/tools"
   android:key="@string/preference_screen">
 
-  <org.tasks.preferences.IconPreference
+  <com.pisces312.todogit.preferences.IconPreference
     android:key="@string/sign_in_with_google"
     android:layout="@layout/preference_icon"
     android:title="@string/sign_in_with_google"

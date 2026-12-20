@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:name="org.tasks.TasksApplication"
+        android:name="com.pisces312.todogit.TasksApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher_blue"
         android:label="Tasks"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
-            android:name="org.tasks.MainActivity"
+            android:name="com.pisces312.todogit.MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>

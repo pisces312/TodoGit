@@ -6,7 +6,7 @@
 
 package com.todoroo.astrid.utility;
 
-import org.tasks.BuildConfig;
+import com.pisces312.todogit.BuildConfig;
 
 public final class Constants {
 

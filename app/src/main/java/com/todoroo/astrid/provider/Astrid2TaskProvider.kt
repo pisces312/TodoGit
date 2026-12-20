@@ -17,14 +17,14 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import org.tasks.BuildConfig
+import com.pisces312.todogit.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import org.tasks.analytics.AnalyticsEvents
-import org.tasks.analytics.Firebase
-import org.tasks.data.ContentProviderDaoBlocking
+import com.pisces312.todogit.analytics.AnalyticsEvents
+import com.pisces312.todogit.analytics.Firebase
+import com.pisces312.todogit.data.ContentProviderDaoBlocking
 import timber.log.Timber
 import java.math.BigInteger
 import java.security.MessageDigest
@@ -83,10 +83,10 @@ class Astrid2TaskProvider : ContentProvider() {
         @ColorRes
         private fun getPriorityResId(priority: Int): Int {
             return when {
-                priority <= 0 -> org.tasks.kmp.R.color.red_500
-                priority == 1 -> org.tasks.kmp.R.color.amber_500
-                priority == 2 -> org.tasks.kmp.R.color.blue_500
-                else -> org.tasks.kmp.R.color.grey_500
+                priority <= 0 -> com.pisces312.todogit.kmp.R.color.red_500
+                priority == 1 -> com.pisces312.todogit.kmp.R.color.amber_500
+                priority == 2 -> com.pisces312.todogit.kmp.R.color.blue_500
+                else -> com.pisces312.todogit.kmp.R.color.grey_500
             }
         }
 

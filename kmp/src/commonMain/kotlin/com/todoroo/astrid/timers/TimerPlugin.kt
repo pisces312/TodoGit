@@ -5,10 +5,10 @@
  */
 package com.todoroo.astrid.timers
 
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.entity.Task
-import org.tasks.notifications.Notifier
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.notifications.Notifier
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
 
 class TimerPlugin(
     private val notifier: Notifier,

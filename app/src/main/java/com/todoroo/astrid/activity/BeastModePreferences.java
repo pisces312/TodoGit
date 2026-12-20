@@ -6,7 +6,7 @@
 
 package com.todoroo.astrid.activity;
 
-import static org.tasks.Strings.isNullOrEmpty;
+import static com.pisces312.todogit.Strings.isNullOrEmpty;
 import static java.util.Arrays.asList;
 
 import android.content.Context;
@@ -21,11 +21,11 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import org.tasks.R;
-import org.tasks.databinding.BeastModePrefActivityBinding;
-import org.tasks.injection.ThemedInjectingAppCompatActivity;
-import org.tasks.preferences.Preferences;
-import org.tasks.preferences.beast.BeastModeRecyclerAdapter;
+import com.pisces312.todogit.R;
+import com.pisces312.todogit.databinding.BeastModePrefActivityBinding;
+import com.pisces312.todogit.injection.ThemedInjectingAppCompatActivity;
+import com.pisces312.todogit.preferences.Preferences;
+import com.pisces312.todogit.preferences.beast.BeastModeRecyclerAdapter;
 
 import java.util.ArrayList;
 import java.util.Collections;

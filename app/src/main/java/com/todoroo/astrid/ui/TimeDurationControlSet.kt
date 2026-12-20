@@ -10,7 +10,7 @@ import android.text.format.DateUtils
 import android.view.View
 import android.widget.TextView
 import com.todoroo.astrid.ui.NNumberPickerDialog.OnNNumberPickedListener
-import org.tasks.R
+import com.pisces312.todogit.R
 
 class TimeDurationControlSet(
     private val context: Context,

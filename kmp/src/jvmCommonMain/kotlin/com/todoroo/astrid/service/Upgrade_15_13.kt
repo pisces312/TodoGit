@@ -3,13 +3,13 @@
 package com.todoroo.astrid.service
 
 import co.touchlab.kermit.Logger
-import org.tasks.caldav.canonicalUrl
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.entity.CaldavAccount
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_CALDAV
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_TASKS
-import org.tasks.data.entity.CaldavCalendar
-import org.tasks.service.Upgrade
+import com.pisces312.todogit.caldav.canonicalUrl
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_CALDAV
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_TASKS
+import com.pisces312.todogit.data.entity.CaldavCalendar
+import com.pisces312.todogit.service.Upgrade
 
 class Upgrade_15_13(
     private val caldavDao: CaldavDao,

@@ -12,7 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.tasks.R.string
+import com.pisces312.todogit.R.string
 import java.util.*
 
 /**

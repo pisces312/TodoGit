@@ -167,7 +167,7 @@ Android 侧在 `HomeScreen.kt` 接线，desktop/iPad 在 `App.kt` 的两个 `Tas
 
 ## 八、设备验证
 
-`org.tasks.debug`（generic debug，arm64-v8a）装到 pixel6 模拟器（API 34）后逐项确认：
+`com.pisces312.todogit.debug`（generic debug，arm64-v8a）装到 pixel6 模拟器（API 34）后逐项确认：
 
 1. MANUAL 下长按「Zebra」拖到「Default list」下方 → 列表原地重排，logcat 记录新顺序；
 2. `force-stop` 后冷启动，顺序保持；

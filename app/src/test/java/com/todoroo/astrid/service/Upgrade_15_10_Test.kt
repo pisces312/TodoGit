@@ -11,11 +11,11 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.stub
 import org.mockito.kotlin.verify
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Alarm.Companion.TYPE_RANDOM
-import org.tasks.data.entity.Alarm.Companion.TYPE_REL_END
-import org.tasks.data.entity.Alarm.Companion.TYPE_REL_START
-import org.tasks.preferences.Preferences
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_RANDOM
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_REL_END
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_REL_START
+import com.pisces312.todogit.preferences.Preferences
 import java.util.concurrent.TimeUnit
 
 class Upgrade_15_10_Test {

@@ -50,68 +50,67 @@ import com.todoroo.astrid.service.TaskCreator
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.tasks.BuildConfig
-import org.tasks.PlatformConfiguration
-import org.tasks.R
-import org.tasks.TasksApplication.Companion.IS_GOOGLE_PLAY
-import org.tasks.analytics.Constants
-import org.tasks.analytics.Firebase
-import org.tasks.analytics.logCloudOnboarding
-import org.tasks.auth.SignInActivity
-import org.tasks.auth.TasksServerEnvironment
-import org.tasks.billing.Inventory
-import org.tasks.billing.PurchaseActivity
-import org.tasks.billing.PurchaseActivityViewModel
-import org.tasks.billing.maybeTriggerCloudOnboarding
-import org.tasks.caldav.BaseCaldavCalendarSettingsActivity
-import org.tasks.caldav.CaldavSignInActivity
-import org.tasks.compose.AddAccountDestination
-import org.tasks.compose.HomeDestination
-import org.tasks.compose.ImportTasksViewModel
-import org.tasks.compose.PurchaseDestination
-import org.tasks.compose.PurchaseScreen
-import org.tasks.compose.SubscriptionOnboardingDestination
-import org.tasks.compose.SubscriptionOnboardingScreen
-import org.tasks.compose.TosUpdateDialog
-import org.tasks.compose.WelcomeDestination
-import org.tasks.compose.WelcomeScreen
-import org.tasks.compose.accounts.AddAccountScreenWrapper
-import org.tasks.compose.accounts.AddAccountViewModel
-import org.tasks.compose.accounts.Platform
-import org.tasks.compose.accounts.featureTitle
-import org.tasks.compose.accounts.openUrl
-import org.tasks.compose.home.HomeScreen
-import org.tasks.compose.navigateClearingBackStack
-import org.tasks.viewmodel.OnboardingNavigation
-import org.tasks.viewmodel.OnboardingScreen
-import org.tasks.data.dao.AlarmDao
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.dao.LocationDao
-import org.tasks.data.dao.TagDataDao
-import org.tasks.data.entity.CaldavAccount
-import org.tasks.data.entity.Task
-import org.tasks.data.listSettingsClass
-import org.tasks.data.newLocalAccount
-import org.tasks.dialogs.NewFilterDialog
-import org.tasks.etebase.EtebaseSignInActivity
-import org.tasks.extensions.Context.nightMode
-import org.tasks.extensions.Context.openUri
-import org.tasks.extensions.Context.toast
-import org.tasks.extensions.broughtToFront
-import org.tasks.extensions.flagsToString
-import org.tasks.extensions.isFromHistory
-import org.tasks.files.FileHelper
-import org.tasks.filters.Filter
-import org.tasks.jobs.WorkManager
-import org.tasks.preferences.DefaultFilterProvider
-import org.tasks.preferences.Preferences
-import org.tasks.preferences.TasksPreferences
-import org.tasks.sync.SyncSource
-import org.tasks.sync.microsoft.MicrosoftSignInViewModel
-import org.tasks.themes.ColorProvider
-import org.tasks.themes.TasksTheme
-import org.tasks.themes.Theme
-import org.tasks.viewmodel.SubscriptionOnboardingHiltViewModel
+import com.pisces312.todogit.BuildConfig
+import com.pisces312.todogit.PlatformConfiguration
+import com.pisces312.todogit.R
+import com.pisces312.todogit.analytics.Constants
+import com.pisces312.todogit.analytics.Firebase
+import com.pisces312.todogit.analytics.logCloudOnboarding
+import com.pisces312.todogit.auth.SignInActivity
+import com.pisces312.todogit.auth.TasksServerEnvironment
+import com.pisces312.todogit.billing.Inventory
+import com.pisces312.todogit.billing.PurchaseActivity
+import com.pisces312.todogit.billing.PurchaseActivityViewModel
+import com.pisces312.todogit.billing.maybeTriggerCloudOnboarding
+import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity
+import com.pisces312.todogit.caldav.CaldavSignInActivity
+import com.pisces312.todogit.compose.AddAccountDestination
+import com.pisces312.todogit.compose.HomeDestination
+import com.pisces312.todogit.compose.ImportTasksViewModel
+import com.pisces312.todogit.compose.PurchaseDestination
+import com.pisces312.todogit.compose.PurchaseScreen
+import com.pisces312.todogit.compose.SubscriptionOnboardingDestination
+import com.pisces312.todogit.compose.SubscriptionOnboardingScreen
+import com.pisces312.todogit.compose.TosUpdateDialog
+import com.pisces312.todogit.compose.WelcomeDestination
+import com.pisces312.todogit.compose.WelcomeScreen
+import com.pisces312.todogit.compose.accounts.AddAccountScreenWrapper
+import com.pisces312.todogit.compose.accounts.AddAccountViewModel
+import com.pisces312.todogit.compose.accounts.Platform
+import com.pisces312.todogit.compose.accounts.featureTitle
+import com.pisces312.todogit.compose.accounts.openUrl
+import com.pisces312.todogit.compose.home.HomeScreen
+import com.pisces312.todogit.compose.navigateClearingBackStack
+import com.pisces312.todogit.viewmodel.OnboardingNavigation
+import com.pisces312.todogit.viewmodel.OnboardingScreen
+import com.pisces312.todogit.data.dao.AlarmDao
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.dao.LocationDao
+import com.pisces312.todogit.data.dao.TagDataDao
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.listSettingsClass
+import com.pisces312.todogit.data.newLocalAccount
+import com.pisces312.todogit.dialogs.NewFilterDialog
+import com.pisces312.todogit.etebase.EtebaseSignInActivity
+import com.pisces312.todogit.extensions.Context.nightMode
+import com.pisces312.todogit.extensions.Context.openUri
+import com.pisces312.todogit.extensions.Context.toast
+import com.pisces312.todogit.extensions.broughtToFront
+import com.pisces312.todogit.extensions.flagsToString
+import com.pisces312.todogit.extensions.isFromHistory
+import com.pisces312.todogit.files.FileHelper
+import com.pisces312.todogit.filters.Filter
+import com.pisces312.todogit.jobs.WorkManager
+import com.pisces312.todogit.preferences.DefaultFilterProvider
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.preferences.TasksPreferences
+import com.pisces312.todogit.sync.SyncSource
+import com.pisces312.todogit.sync.microsoft.MicrosoftSignInViewModel
+import com.pisces312.todogit.themes.ColorProvider
+import com.pisces312.todogit.themes.TasksTheme
+import com.pisces312.todogit.themes.Theme
+import com.pisces312.todogit.viewmodel.SubscriptionOnboardingHiltViewModel
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -174,8 +173,7 @@ class MainActivity : AppCompatActivity() {
                 val acceptedTosVersion by tasksPreferences
                     .flow(TasksPreferences.acceptedTosVersion, 0)
                     .collectAsStateWithLifecycle(0)
-                val needsTosAcceptance = acceptedTosVersion < currentTosVersion &&
-                        (IS_GOOGLE_PLAY || inventory.hasTasksAccount)
+                val needsTosAcceptance = acceptedTosVersion < currentTosVersion && inventory.hasTasksAccount
                 suspend fun setAcceptedTosVersion(version: Int) {
                     tasksPreferences.set(TasksPreferences.acceptedTosVersion, version)
                 }
@@ -206,14 +204,6 @@ class MainActivity : AppCompatActivity() {
                     routing.ready?.let { isReady = it }
                 }
 
-                LifecycleResumeEffect(Unit) {
-                    if (intent.getBooleanExtra(OPEN_ADD_ACCOUNT, false)) {
-                        intent.removeExtra(OPEN_ADD_ACCOUNT)
-                        navController.navigate(AddAccountDestination)
-                    }
-                    onPauseOrDispose {}
-                }
-
                 NavHost(
                     navController = navController,
                     startDestination = HomeDestination,
@@ -229,21 +219,9 @@ class MainActivity : AppCompatActivity() {
                                 preferences.backupDirectory
                             ),
                             onBack = { finish() },
-                            onSignIn = {
-                                lifecycleScope.launch {
-                                    if (IS_GOOGLE_PLAY) {
-                                        firebase.logEvent(R.string.event_accept_tos)
-                                        setAcceptedTosVersion(currentTosVersion)
-                                    }
-                                    navController.navigate(AddAccountDestination)
-                                }
-                            },
+                            showSignIn = false,
                             onContinueWithoutSync = {
                                 lifecycleScope.launch {
-                                    if (IS_GOOGLE_PLAY) {
-                                        firebase.logEvent(R.string.event_accept_tos)
-                                        setAcceptedTosVersion(currentTosVersion)
-                                    }
                                     firebase.logEvent(R.string.event_add_account, R.string.param_source to "onboarding", R.string.param_selection to "local")
                                     firebase.logEvent(R.string.event_sync_add_account, R.string.param_type to Constants.SYNC_TYPE_LOCAL)
                                     caldavDao.newLocalAccount()
@@ -251,10 +229,6 @@ class MainActivity : AppCompatActivity() {
                             },
                             onImportBackup = {
                                 lifecycleScope.launch {
-                                    if (IS_GOOGLE_PLAY) {
-                                        firebase.logEvent(R.string.event_accept_tos)
-                                        setAcceptedTosVersion(currentTosVersion)
-                                    }
                                     firebase.logEvent(
                                         R.string.event_add_account,
                                         R.string.param_source to "onboarding",
@@ -662,7 +636,6 @@ class MainActivity : AppCompatActivity() {
         const val OPEN_TASK = "open_new_task" // $NON-NLS-1$
         const val REMOVE_TASK = "remove_task"
         const val FINISH_AFFINITY = "finish_affinity"
-        const val OPEN_ADD_ACCOUNT = "open_add_account"
 
         val Intent.getFilter: Filter?
             get() = if (isFromHistory) {

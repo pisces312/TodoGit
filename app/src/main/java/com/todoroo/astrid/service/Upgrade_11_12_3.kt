@@ -2,10 +2,10 @@
 
 package com.todoroo.astrid.service
 
-import org.tasks.data.entity.Task.Companion.NOTIFY_AFTER_DEADLINE
-import org.tasks.data.entity.Task.Companion.NOTIFY_AT_DEADLINE
-import org.tasks.R
-import org.tasks.preferences.Preferences
+import com.pisces312.todogit.data.entity.Task.Companion.NOTIFY_AFTER_DEADLINE
+import com.pisces312.todogit.data.entity.Task.Companion.NOTIFY_AT_DEADLINE
+import com.pisces312.todogit.R
+import com.pisces312.todogit.preferences.Preferences
 import javax.inject.Inject
 
 class Upgrade_11_12_3 @Inject constructor(

@@ -32,18 +32,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
-import tasks.cert4android.generated.resources.Res
-import tasks.cert4android.generated.resources.trust_certificate_accept
-import tasks.cert4android.generated.resources.trust_certificate_fingerprint_verified
-import tasks.cert4android.generated.resources.trust_certificate_fingerprints
-import tasks.cert4android.generated.resources.trust_certificate_issued_by
-import tasks.cert4android.generated.resources.trust_certificate_issued_for
-import tasks.cert4android.generated.resources.trust_certificate_reject
-import tasks.cert4android.generated.resources.trust_certificate_unknown_certificate_found
-import tasks.cert4android.generated.resources.trust_certificate_user_ca
-import tasks.cert4android.generated.resources.trust_certificate_validity_period
-import tasks.cert4android.generated.resources.trust_certificate_validity_period_value
-import tasks.cert4android.generated.resources.trust_certificate_x509_certificate_details
+import todogit.cert4android.generated.resources.Res
+import todogit.cert4android.generated.resources.trust_certificate_accept
+import todogit.cert4android.generated.resources.trust_certificate_fingerprint_verified
+import todogit.cert4android.generated.resources.trust_certificate_fingerprints
+import todogit.cert4android.generated.resources.trust_certificate_issued_by
+import todogit.cert4android.generated.resources.trust_certificate_issued_for
+import todogit.cert4android.generated.resources.trust_certificate_reject
+import todogit.cert4android.generated.resources.trust_certificate_unknown_certificate_found
+import todogit.cert4android.generated.resources.trust_certificate_user_ca
+import todogit.cert4android.generated.resources.trust_certificate_validity_period
+import todogit.cert4android.generated.resources.trust_certificate_validity_period_value
+import todogit.cert4android.generated.resources.trust_certificate_x509_certificate_details
 
 /**
  * Shared composable that displays certificate details and accept/reject buttons.

@@ -1,8 +1,6 @@
 name: Fork checks
 
-# Fork-only entry point: run the upstream checks on every push to main without the
-# upstream release jobs (they need tasks/tasks' signing secrets and runner images).
-# The upstream "Assemble bundle" workflow is disabled in this repository's settings.
+# Fork-only CI entry point: run automated checks on every push to main.
 
 on:
   push:

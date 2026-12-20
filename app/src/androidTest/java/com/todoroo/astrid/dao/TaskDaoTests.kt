@@ -5,16 +5,16 @@
  */
 package com.todoroo.astrid.dao
 
-import org.tasks.data.TaskSaver
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.entity.Task
-import org.tasks.service.TaskDeleter
+import com.pisces312.todogit.data.TaskSaver
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.service.TaskDeleter
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
-import org.tasks.injection.InjectingTestCase
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.injection.InjectingTestCase
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
 import javax.inject.Inject
 
 @HiltAndroidTest

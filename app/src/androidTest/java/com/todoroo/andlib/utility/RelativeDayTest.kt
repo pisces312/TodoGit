@@ -7,10 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.tasks.Freeze
-import org.tasks.kmp.org.tasks.time.DateFormatter
-import org.tasks.kmp.org.tasks.time.DateStyle
-import org.tasks.time.DateTime
+import com.pisces312.todogit.Freeze
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.DateFormatter
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.DateStyle
+import com.pisces312.todogit.time.DateTime
 import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)

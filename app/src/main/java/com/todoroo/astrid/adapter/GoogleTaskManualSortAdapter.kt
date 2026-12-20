@@ -1,12 +1,12 @@
 package com.todoroo.astrid.adapter
 
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.TaskSaver
-import org.tasks.data.TaskMover
-import org.tasks.LocalBroadcastManager
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.dao.DirtyDao
-import org.tasks.data.dao.GoogleTaskDao
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.TaskSaver
+import com.pisces312.todogit.data.TaskMover
+import com.pisces312.todogit.LocalBroadcastManager
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.dao.DirtyDao
+import com.pisces312.todogit.data.dao.GoogleTaskDao
 
 class GoogleTaskManualSortAdapter internal constructor(
     googleTaskDao: GoogleTaskDao,

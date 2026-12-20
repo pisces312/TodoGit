@@ -5,10 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.tasks.Freeze.Companion.freezeAt
-import org.tasks.makers.TaskMaker.COMPLETION_TIME
-import org.tasks.repeats.RecurrenceUtils.newRecur
-import org.tasks.time.DateTime
+import com.pisces312.todogit.Freeze.Companion.freezeAt
+import com.pisces312.todogit.makers.TaskMaker.COMPLETION_TIME
+import com.pisces312.todogit.repeats.RecurrenceUtils.newRecur
+import com.pisces312.todogit.time.DateTime
 
 class RepeatTaskHelperTests : RepeatTests() {
     @Test

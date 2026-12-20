@@ -9,16 +9,16 @@ import org.junit.Test
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.stub
-import org.tasks.DatabaseTest
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Alarm.Companion.TYPE_DATE_TIME
-import org.tasks.data.entity.Alarm.Companion.TYPE_SNOOZE
-import org.tasks.data.entity.Notification
-import org.tasks.data.entity.Task
-import org.tasks.preferences.AppPreferences
-import org.tasks.reminders.Random
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
-import org.tasks.time.ONE_HOUR
+import com.pisces312.todogit.DatabaseTest
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_DATE_TIME
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_SNOOZE
+import com.pisces312.todogit.data.entity.Notification
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.preferences.AppPreferences
+import com.pisces312.todogit.reminders.Random
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.time.ONE_HOUR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AlarmServiceTriggerCharacterizationTest : DatabaseTest() {

@@ -80,7 +80,7 @@ import com.todoroo.astrid.repeats.RepeatTaskHelper
 import com.todoroo.astrid.service.SubtaskCreator
 import com.todoroo.astrid.service.TaskCreator
 import com.todoroo.astrid.service.TaskDuplicator
-import org.tasks.data.TaskMover
+import com.pisces312.todogit.data.TaskMover
 import com.todoroo.astrid.timers.TimerPlugin
 import com.todoroo.astrid.utility.Flags
 import dagger.hilt.android.AndroidEntryPoint
@@ -93,98 +93,86 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.tasks.LocalBroadcastManager
-import org.tasks.R
-import org.tasks.ShortcutManager
-import org.tasks.TasksApplication
-import org.tasks.TasksUrls
-import org.tasks.activities.FilterSettingsActivity
-import org.tasks.activities.PlaceSettingsActivity
-import org.tasks.activities.TagSettingsActivity
-import org.tasks.analytics.Firebase
-import org.tasks.billing.PurchaseActivity
-import org.tasks.billing.PurchaseActivityViewModel
-import org.tasks.caldav.BaseCaldavCalendarSettingsActivity
-import org.tasks.caldav.LocalListSettingsActivity
-import org.tasks.caldav.TasksAccountDataRepository
-import org.tasks.compose.AlarmsDisabledBanner
-import org.tasks.compose.AppUpdatedBanner
-import org.tasks.compose.BlogBanner
-import org.tasks.compose.FilterSelectionActivity.Companion.launch
-import org.tasks.compose.FilterSelectionActivity.Companion.registerForListPickerResult
-import org.tasks.compose.NotificationsDisabledBanner
-import org.tasks.compose.SubscriptionNagBanner
-import org.tasks.compose.SubscriptionRequiredBanner
-import org.tasks.compose.SyncWarningGoogleTasks
-import org.tasks.compose.SyncWarningMicrosoft
-import org.tasks.data.TaskContainer
-import org.tasks.data.TaskSaver
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.dao.TagDataDao
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.db.Database
-import org.tasks.data.db.SuspendDbUtils.chunkedMap
-import org.tasks.data.entity.Task
-import org.tasks.data.fetchTasks
-import org.tasks.data.getAccountForNewList
-import org.tasks.data.getOrCreateLocalAccount
-import org.tasks.data.listSettingsClass
-import org.tasks.data.open
-import org.tasks.data.sql.QueryTemplate
-import org.tasks.databinding.FragmentTaskListBinding
-import org.tasks.dialogs.DateTimePicker.Companion.newDateTimePicker
-import org.tasks.dialogs.DialogBuilder
-import org.tasks.dialogs.PriorityPicker.Companion.newPriorityPicker
-import org.tasks.dialogs.SortSettingsActivity
-import org.tasks.extensions.Context.is24HourFormat
-import org.tasks.extensions.Context.openAppNotificationSettings
-import org.tasks.extensions.Context.openReminderSettings
-import org.tasks.extensions.Context.openUri
-import org.tasks.extensions.Context.toast
-import org.tasks.extensions.Fragment.safeStartActivityForResult
-import org.tasks.extensions.hideKeyboard
-import org.tasks.extensions.setOnQueryTextListener
-import org.tasks.filters.AstridOrderingFilter
-import org.tasks.filters.CaldavFilter
-import org.tasks.filters.CustomFilter
-import org.tasks.filters.Filter
-import org.tasks.filters.FilterImpl
-import org.tasks.filters.MyTasksFilter
-import org.tasks.filters.PlaceFilter
-import org.tasks.filters.SearchFilter
-import org.tasks.filters.TagFilter
-import org.tasks.filters.key
-import org.tasks.kmp.org.tasks.time.DateStyle
-import org.tasks.kmp.org.tasks.time.DateFormatter
-import org.tasks.markdown.MarkdownProvider
-import org.tasks.TasksBuildConfig
-import org.tasks.preferences.Device
-import org.tasks.preferences.MainPreferences
-import org.tasks.preferences.Preferences
-import org.tasks.preferences.ResourceResolver.getData
-import org.tasks.resources.getString
-import org.tasks.scheduling.NotificationSchedulerWork
-import org.tasks.service.TaskCompleter
-import org.tasks.sync.SyncAdapters
-import org.tasks.sync.SyncSource
-import org.tasks.tags.TagPickerActivity
-import org.tasks.tasklist.BannerAdapter
-import org.tasks.tasklist.DragAndDropRecyclerAdapter
-import org.tasks.tasklist.SectionedDataSource
-import org.tasks.tasklist.TaskViewHolder
-import org.tasks.tasklist.TasksResults
-import org.tasks.tasklist.ViewHolderFactory
-import org.tasks.themes.ColorProvider
-import org.tasks.themes.TasksTheme
-import org.tasks.themes.Theme
-import org.tasks.themes.ThemeColor
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
-import org.tasks.ui.Banner
-import org.tasks.ui.TaskListEvent
-import org.tasks.ui.TaskListEventBus
-import org.tasks.ui.TaskListViewModel
-import tasks.kmp.generated.resources.Res
-import tasks.kmp.generated.resources.action_open
+import com.pisces312.todogit.LocalBroadcastManager
+import com.pisces312.todogit.R
+import com.pisces312.todogit.ShortcutManager
+import com.pisces312.todogit.activities.FilterSettingsActivity
+import com.pisces312.todogit.activities.PlaceSettingsActivity
+import com.pisces312.todogit.activities.TagSettingsActivity
+import com.pisces312.todogit.analytics.Firebase
+import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity
+import com.pisces312.todogit.caldav.LocalListSettingsActivity
+import com.pisces312.todogit.compose.AlarmsDisabledBanner
+import com.pisces312.todogit.compose.FilterSelectionActivity.Companion.launch
+import com.pisces312.todogit.compose.FilterSelectionActivity.Companion.registerForListPickerResult
+import com.pisces312.todogit.compose.NotificationsDisabledBanner
+import com.pisces312.todogit.data.TaskContainer
+import com.pisces312.todogit.data.TaskSaver
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.dao.TagDataDao
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.db.Database
+import com.pisces312.todogit.data.db.SuspendDbUtils.chunkedMap
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.fetchTasks
+import com.pisces312.todogit.data.getAccountForNewList
+import com.pisces312.todogit.data.getOrCreateLocalAccount
+import com.pisces312.todogit.data.listSettingsClass
+import com.pisces312.todogit.data.open
+import com.pisces312.todogit.data.sql.QueryTemplate
+import com.pisces312.todogit.databinding.FragmentTaskListBinding
+import com.pisces312.todogit.dialogs.DateTimePicker.Companion.newDateTimePicker
+import com.pisces312.todogit.dialogs.DialogBuilder
+import com.pisces312.todogit.dialogs.PriorityPicker.Companion.newPriorityPicker
+import com.pisces312.todogit.dialogs.SortSettingsActivity
+import com.pisces312.todogit.extensions.Context.is24HourFormat
+import com.pisces312.todogit.extensions.Context.openAppNotificationSettings
+import com.pisces312.todogit.extensions.Context.openReminderSettings
+import com.pisces312.todogit.extensions.Context.openUri
+import com.pisces312.todogit.extensions.Context.toast
+import com.pisces312.todogit.extensions.Fragment.safeStartActivityForResult
+import com.pisces312.todogit.extensions.hideKeyboard
+import com.pisces312.todogit.extensions.setOnQueryTextListener
+import com.pisces312.todogit.filters.AstridOrderingFilter
+import com.pisces312.todogit.filters.CaldavFilter
+import com.pisces312.todogit.filters.CustomFilter
+import com.pisces312.todogit.filters.Filter
+import com.pisces312.todogit.filters.FilterImpl
+import com.pisces312.todogit.filters.MyTasksFilter
+import com.pisces312.todogit.filters.PlaceFilter
+import com.pisces312.todogit.filters.SearchFilter
+import com.pisces312.todogit.filters.TagFilter
+import com.pisces312.todogit.filters.key
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.DateStyle
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.DateFormatter
+import com.pisces312.todogit.markdown.MarkdownProvider
+import com.pisces312.todogit.TasksBuildConfig
+import com.pisces312.todogit.preferences.Device
+import com.pisces312.todogit.preferences.MainPreferences
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.preferences.ResourceResolver.getData
+import com.pisces312.todogit.resources.getString
+import com.pisces312.todogit.scheduling.NotificationSchedulerWork
+import com.pisces312.todogit.service.TaskCompleter
+import com.pisces312.todogit.sync.SyncAdapters
+import com.pisces312.todogit.sync.SyncSource
+import com.pisces312.todogit.tags.TagPickerActivity
+import com.pisces312.todogit.tasklist.BannerAdapter
+import com.pisces312.todogit.tasklist.DragAndDropRecyclerAdapter
+import com.pisces312.todogit.tasklist.SectionedDataSource
+import com.pisces312.todogit.tasklist.TaskViewHolder
+import com.pisces312.todogit.tasklist.TasksResults
+import com.pisces312.todogit.tasklist.ViewHolderFactory
+import com.pisces312.todogit.themes.ColorProvider
+import com.pisces312.todogit.themes.TasksTheme
+import com.pisces312.todogit.themes.Theme
+import com.pisces312.todogit.themes.ThemeColor
+import com.pisces312.todogit.ui.Banner
+import com.pisces312.todogit.ui.TaskListEvent
+import com.pisces312.todogit.ui.TaskListEventBus
+import com.pisces312.todogit.ui.TaskListViewModel
+import todogit.kmp.generated.resources.Res
+import todogit.kmp.generated.resources.action_open
 import timber.log.Timber
 import java.util.Locale
 import javax.inject.Inject
@@ -224,7 +212,6 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     @Inject lateinit var database: Database
     @Inject lateinit var markdown: MarkdownProvider
     @Inject lateinit var theme: Theme
-    @Inject lateinit var tasksAccountDataRepository: TasksAccountDataRepository
 
     private val listViewModel: TaskListViewModel by viewModels()
     private val mainViewModel: MainActivityViewModel by activityViewModels()
@@ -471,7 +458,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     /**
      * Insets are pushed into this view hierarchy from two independent sources:
      *
-     * 1. [applyInsets] – forwarded from Compose ([org.tasks.compose.home.HomeScreen]) which reads
+     * 1. [applyInsets] – forwarded from Compose ([com.pisces312.todogit.compose.home.HomeScreen]) which reads
      *    `WindowInsets.systemBars`. These values are a snapshot of the composition, so a fragment
      *    created before the first insets dispatch receives zeroes and the toolbar renders its title
      *    underneath the status bar.
@@ -696,92 +683,6 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                                     settings = {
                                         listViewModel.dismissBanner(tookAction = true)
                                         context.openReminderSettings()
-                                    },
-                                    dismiss = { listViewModel.dismissBanner() },
-                                )
-
-                            is Banner.SubscriptionRequired ->
-                                SubscriptionRequiredBanner(
-                                    nameRes = banner.nameRes,
-                                    isTasksOrg = banner.isTasksOrg,
-                                    subscribe = {
-                                        val isTasksOrg = banner.isTasksOrg
-                                        listViewModel.dismissBanner(tookAction = true)
-                                        context.startActivity(
-                                            Intent(
-                                                context,
-                                                PurchaseActivity::class.java
-                                            ).apply {
-                                                putExtra(
-                                                    PurchaseActivityViewModel.EXTRA_NAME_YOUR_PRICE,
-                                                    !isTasksOrg
-                                                )
-                                                putExtra(
-                                                    PurchaseActivityViewModel.EXTRA_SOURCE,
-                                                    "banner"
-                                                )
-                                            }
-                                        )
-                                    },
-                                    dismiss = { listViewModel.dismissBanner() },
-                                )
-
-                            Banner.BegForMoney ->
-                                SubscriptionNagBanner(
-                                    subscribe = {
-                                        listViewModel.dismissBanner(tookAction = true)
-                                        if (TasksApplication.IS_GOOGLE_PLAY) {
-                                            context.startActivity(
-                                                Intent(
-                                                    context,
-                                                    PurchaseActivity::class.java
-                                                ).putExtra(
-                                                    PurchaseActivityViewModel.EXTRA_SOURCE,
-                                                    "nag"
-                                                )
-                                            )
-                                        } else {
-                                            preferences.lastSubscribeRequest = currentTimeMillis()
-                                            context.openUri(R.string.url_donate)
-                                        }
-                                    },
-                                    dismiss = { listViewModel.dismissBanner() },
-                                )
-
-                            Banner.WarnGoogleTasks ->
-                                SyncWarningGoogleTasks(
-                                    moreInfo = {
-                                        listViewModel.dismissBanner(tookAction = true)
-                                        context.openUri(R.string.url_google_tasks)
-                                    },
-                                    dismiss = { listViewModel.dismissBanner() },
-                                )
-
-                            Banner.WarnMicrosoft ->
-                                SyncWarningMicrosoft(
-                                    moreInfo = {
-                                        listViewModel.dismissBanner(tookAction = true)
-                                        context.openUri(R.string.url_microsoft)
-                                    },
-                                    dismiss = { listViewModel.dismissBanner() },
-                                )
-
-                            Banner.AppUpdated ->
-                                AppUpdatedBanner(
-                                    whatsNew = {
-                                        listViewModel.dismissBanner(tookAction = true)
-                                        context.openUri(TasksUrls.CHANGELOG)
-                                    },
-                                    dismiss = { listViewModel.dismissBanner() },
-                                )
-
-                            is Banner.BlogAnnouncement ->
-                                BlogBanner(
-                                    title = banner.post.title,
-                                    body = banner.post.description,
-                                    readMore = {
-                                        listViewModel.dismissBanner(tookAction = true)
-                                        context.openUri(banner.post.link)
                                     },
                                     dismiss = { listViewModel.dismissBanner() },
                                 )
@@ -1065,19 +966,11 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
             firebase.addTask("fab")
         } else {
             Timber.e("createNewTask(): No writable list")
-            val account = caldavDao.getAccountForNewList(tasksAccountDataRepository)
-            if (account != null) {
-                listSettingsRequest.launch(
-                    Intent(activity, account.listSettingsClass())
-                        .putExtra(BaseCaldavCalendarSettingsActivity.EXTRA_CALDAV_ACCOUNT, account)
-                )
-            } else {
-                val localAccount = caldavDao.getOrCreateLocalAccount()
-                listSettingsRequest.launch(
-                    Intent(activity, LocalListSettingsActivity::class.java)
-                        .putExtra(BaseCaldavCalendarSettingsActivity.EXTRA_CALDAV_ACCOUNT, localAccount)
-                )
-            }
+            val localAccount = caldavDao.getOrCreateLocalAccount()
+            listSettingsRequest.launch(
+                Intent(activity, LocalListSettingsActivity::class.java)
+                    .putExtra(BaseCaldavCalendarSettingsActivity.EXTRA_CALDAV_ACCOUNT, localAccount)
+            )
         }
     }
 

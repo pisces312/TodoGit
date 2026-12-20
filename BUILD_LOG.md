@@ -4,7 +4,7 @@
 
 | 项目 | 详情 |
 |------|------|
-| 名称 | Tasks.org (org.tasks) |
+| 名称 | Tasks.org (com.pisces312.todogit) |
 | 仓库 | https://github.com/tasks/tasks |
 | 版本 | v15.2.1 (最新源码) |
 | 语言 | Kotlin Multiplatform (KMP) |

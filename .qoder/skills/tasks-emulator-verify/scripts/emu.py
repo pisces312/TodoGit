@@ -29,7 +29,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
 DEFAULT_APK = REPO / "app/build/outputs/apk/generic/debug/app-generic-arm64-v8a-debug.apk"
-PACKAGE = "org.tasks.debug"
+PACKAGE = "com.pisces312.todogit.debug"
 REMOTE_UI = "/sdcard/qoder-ui.xml"
 REMOTE_VIDEO = "/sdcard/qoder-record.mp4"
 

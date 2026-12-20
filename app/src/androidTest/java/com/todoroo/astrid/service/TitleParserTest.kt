@@ -8,9 +8,9 @@ package com.todoroo.astrid.service
 import com.todoroo.astrid.utility.TitleParser
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
-import org.tasks.repeats.Frequency.DAILY
-import org.tasks.repeats.Frequency.MONTHLY
-import org.tasks.repeats.Frequency.WEEKLY
+import com.pisces312.todogit.repeats.Frequency.DAILY
+import com.pisces312.todogit.repeats.Frequency.MONTHLY
+import com.pisces312.todogit.repeats.Frequency.WEEKLY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -18,15 +18,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Ignore
 import org.junit.Test
-import org.tasks.R
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.dao.TagDataDao
-import org.tasks.data.entity.Task
-import org.tasks.data.newLocalAccount
-import org.tasks.date.DateTimeUtils
-import org.tasks.injection.InjectingTestCase
-import org.tasks.preferences.Preferences
-import org.tasks.repeats.Recur
+import com.pisces312.todogit.R
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.dao.TagDataDao
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.newLocalAccount
+import com.pisces312.todogit.date.DateTimeUtils
+import com.pisces312.todogit.injection.InjectingTestCase
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.repeats.Recur
 import java.util.Calendar
 import javax.inject.Inject
 

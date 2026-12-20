@@ -1,11 +1,11 @@
-package org.tasks.kmp
+package com.pisces312.todogit.kmp
 
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import org.tasks.kmp.BuildConfig
-import org.tasks.extensions.formatNumber
-import org.tasks.extensions.toLocale
+import com.pisces312.todogit.kmp.BuildConfig
+import com.pisces312.todogit.extensions.formatNumber
+import com.pisces312.todogit.extensions.toLocale
 
 actual fun formatNumber(number: Int, languageTag: String?) = languageTag.toLocale().formatNumber(number)
 

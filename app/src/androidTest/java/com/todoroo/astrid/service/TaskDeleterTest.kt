@@ -1,14 +1,14 @@
 package com.todoroo.astrid.service
 
-import org.tasks.data.entity.Task
-import org.tasks.service.TaskDeleter
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.service.TaskDeleter
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.tasks.data.dao.TaskDao
-import org.tasks.injection.InjectingTestCase
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.injection.InjectingTestCase
 import javax.inject.Inject
 
 @HiltAndroidTest

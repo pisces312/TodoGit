@@ -17,16 +17,16 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.tasks.R
-import org.tasks.Strings
-import org.tasks.compose.edit.AttachmentRow
-import org.tasks.data.dao.TaskAttachmentDao
-import org.tasks.data.entity.TaskAttachment
-import org.tasks.dialogs.AddAttachmentDialog
-import org.tasks.extensions.Context.takePersistableUriPermission
-import org.tasks.files.FileHelper
-import org.tasks.preferences.Preferences
-import org.tasks.ui.TaskEditControlFragment
+import com.pisces312.todogit.R
+import com.pisces312.todogit.Strings
+import com.pisces312.todogit.compose.edit.AttachmentRow
+import com.pisces312.todogit.data.dao.TaskAttachmentDao
+import com.pisces312.todogit.data.entity.TaskAttachment
+import com.pisces312.todogit.dialogs.AddAttachmentDialog
+import com.pisces312.todogit.extensions.Context.takePersistableUriPermission
+import com.pisces312.todogit.files.FileHelper
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.ui.TaskEditControlFragment
 import timber.log.Timber
 import javax.inject.Inject
 

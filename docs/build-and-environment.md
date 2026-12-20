@@ -11,20 +11,18 @@ app/build/outputs/apk/generic/release/app-generic-arm64-v8a-release.apk
 ```
 
 - `generic`：无 Google 服务（不含 GMS / Play billing / Google Tasks 登录）。
-- `googleplay` flavor 只用于对照验证编译链路没被改坏，**不是交付物**。
-- 不要"顺手"构建 `googleplay` 或其它 ABI；只有用户明确要求时才构建。
+- 不要"顺手"构建其它 ABI；只有用户明确要求时才构建。
 
 ## `build.sh`
 
 ```bash
 ./build.sh                                # release generic arm64-v8a（默认，正式版就是它）
 ./build.sh debug                          # debug generic arm64-v8a
-./build.sh release googleplay             # 仅对照验证时
 ./build.sh release generic all            # 全部 ABI（仅明确要求时）
 ./build.sh release generic armeabi-v7a    # 指定单 ABI
 ```
 
-参数顺序：`[debug|release] [generic|googleplay] [abi]`，省略即默认值。
+参数顺序：`[debug|release] [generic] [abi]`，省略即默认值。
 
 **Windows 上必须用 Git Bash 运行**（`D:\dev\git\bin\bash.exe`），**不能用 WSL 的 bash**
 （`C:\Windows\System32\bash.exe`）：`local.properties` 的 `sdk.dir` 是 Windows 路径
@@ -57,7 +55,6 @@ app/build/outputs/apk/generic/release/app-generic-arm64-v8a-release.apk
 ```
 
 `-PbuildAbi=<abi>` 只构建单个 ABI（更快）；省略则构建全部。
-release 打包若卡在 Crashlytics 映射上传，用 `-x uploadCrashlyticsMappingFileGenericRelease`。
 
 ## 工具链与缓存
 
@@ -82,13 +79,12 @@ release 签名只从环境变量读取：`KEY_STORE_LOCATION` / `KEY_ALIAS` / `K
 `KEY_PASSWORD`。debug 使用默认 debug keystore。
 **禁止把任何密钥、口令、keystore 内容写入仓库。**
 
-## 地图 / Google API key
+## 地图 API key
 
 在 `gradle.properties`（不入库）中添加：
 
 ```properties
 tasks_mapbox_key_debug="<key>"
-tasks_google_key_debug="<key>"
 ```
 
 ## 本地跑仪器测试
@@ -99,7 +95,7 @@ tasks_google_key_debug="<key>"
 ```bash
 # 跑单个测试类（AGP 的 class 参数）
 ./gradlew :app:connectedGenericDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=org.tasks.backup.TasksJsonImporterTest
+  -Pandroid.testInstrumentationRunnerArguments.class=com.pisces312.todogit.backup.TasksJsonImporterTest
 ```
 
 两个实测过的坑：

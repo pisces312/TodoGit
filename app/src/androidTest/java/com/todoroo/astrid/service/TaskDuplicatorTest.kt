@@ -8,17 +8,17 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.tasks.data.TaskMover
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.entity.CaldavAccount
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_CALDAV
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_MICROSOFT
-import org.tasks.data.entity.CaldavCalendar
-import org.tasks.data.entity.CaldavTask
-import org.tasks.data.entity.Task
-import org.tasks.filters.CaldavFilter
-import org.tasks.injection.InjectingTestCase
+import com.pisces312.todogit.data.TaskMover
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_CALDAV
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_MICROSOFT
+import com.pisces312.todogit.data.entity.CaldavCalendar
+import com.pisces312.todogit.data.entity.CaldavTask
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.filters.CaldavFilter
+import com.pisces312.todogit.injection.InjectingTestCase
 import javax.inject.Inject
 
 @HiltAndroidTest

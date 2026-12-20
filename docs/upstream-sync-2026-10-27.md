@@ -76,9 +76,9 @@ git switch main && git merge --ff-only sync/upstream-20261027
 | ABI splits + `-PbuildAbi` | 保留 | `app/build.gradle.kts:151-156` |
 | env var 签名（`KEY_STORE_LOCATION` 等） | 保留 | `app/build.gradle.kts:66-68`；release 包 apksigner 验签通过 |
 | JGit + mwiede jsch | 保留 | 依赖在 `app/build.gradle.kts:317-319`；release `mapping.txt` 含 31608 行 `org.eclipse.jgit` |
-| debug `opentasks_authority` 覆盖 | 保留 | debug APK 资源实测 `org.tasks.debug.opentasks`，release 为 `org.tasks.opentasks` |
+| debug `opentasks_authority` 覆盖 | 保留 | debug APK 资源实测 `com.pisces312.todogit.debug.opentasks`，release 为 `com.pisces312.todogit.opentasks` |
 | kmp debug `APPLICATION_ID` buildConfigField | 保留 | `kmp/build.gradle.kts:252-258` |
-| debug 红图标 + 双 google-services client | 保留 | debug 图标为 `ic_launcher_red`；`google-services.json` 含 `org.tasks` 与 `org.tasks.debug` |
+| debug 红图标 + 双 google-services client | 保留 | debug 图标为 `ic_launcher_red`；`google-services.json` 含 `com.pisces312.todogit` 与 `com.pisces312.todogit.debug` |
 | Git 同步（5 个 `Git*.kt` + 日志面板） | 未受影响 | 上游未触碰 `app/src/main/java/org/tasks/backup/Git*` |
 | 设置导出/导入 | 未受影响 | 上游未触碰 `BackupsViewModel` / 相关 strings |
 | 标题原地编辑 + 子任务标题原地编辑 | 未受影响 | 上游未触碰 `app/.../tasklist/**` 与 `task_adapter_row.xml` |
@@ -109,8 +109,8 @@ git switch main && git merge --ff-only sync/upstream-20261027
 | `./gradlew :kmp:jvmTest` | BUILD SUCCESSFUL |
 | `./gradlew :app:assembleGenericDebug -PbuildAbi=arm64-v8a` | 产出 `app-generic-arm64-v8a-debug.apk` |
 | `./gradlew :app:assembleGenericRelease -x uploadCrashlyticsMappingFileGenericRelease` | 产出 `app-generic-arm64-v8a-release.apk` |
-| `aapt2 dump badging` | debug `org.tasks.debug` / release `org.tasks`，均 `151306` / `15.13` |
-| `aapt2 dump resources`（authority） | debug `org.tasks.debug.opentasks`，release `org.tasks.opentasks` |
+| `aapt2 dump badging` | debug `com.pisces312.todogit.debug` / release `com.pisces312.todogit`，均 `151306` / `15.13` |
+| `aapt2 dump resources`（authority） | debug `com.pisces312.todogit.debug.opentasks`，release `com.pisces312.todogit.opentasks` |
 | `apksigner verify --print-certs` | V2 签名通过 |
 | `grep -c org.eclipse.jgit mapping.txt` | 31608 |
 | `values-in` / `values-iw` symlink 残留检查 | 无残留 |

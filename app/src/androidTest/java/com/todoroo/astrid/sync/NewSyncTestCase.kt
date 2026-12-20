@@ -1,10 +1,10 @@
 package com.todoroo.astrid.sync
 
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.dao.TagDataDao
-import org.tasks.data.entity.TagData
-import org.tasks.data.entity.Task
-import org.tasks.injection.InjectingTestCase
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.dao.TagDataDao
+import com.pisces312.todogit.data.entity.TagData
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.injection.InjectingTestCase
 import javax.inject.Inject
 
 open class NewSyncTestCase : InjectingTestCase() {

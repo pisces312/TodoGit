@@ -1,4 +1,3 @@
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -8,13 +7,10 @@ plugins {
     alias(libs.plugins.jetbrains.compose)
     alias(libs.plugins.kotlin.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
-    id("com.google.gms.google-services")
-    id("dev.hydraulic.conveyor") version "2.0"
 }
 
 val appVersionCode: Int by extra
 val appVersionName: String by extra
-version = appVersionName.let { if (it.count { c -> c == '.' } < 2) "$it.0" else it }
 
 kotlin {
     applyDefaultHierarchyTemplate()
@@ -26,42 +22,11 @@ kotlin {
         }
     }
 
-    jvm("desktop") {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.fromTarget(libs.versions.jdk.get()))
-        }
-    }
-
-    listOf(
-        iosArm64(),
-        iosSimulatorArm64(),
-    ).forEach { iosTarget ->
-        iosTarget.binaries.framework {
-            baseName = "ComposeApp"
-            isStatic = true
-        }
-    }
-
     sourceSets {
-        val desktopMain by getting
-        val desktopTest by getting
         val jvmCommonMain by creating {
             dependsOn(commonMain.get())
         }
         androidMain.get().dependsOn(jvmCommonMain)
-        desktopMain.dependsOn(jvmCommonMain)
-
-        desktopTest.dependencies {
-            implementation(libs.junit)
-            implementation(libs.kotlinx.coroutines.test)
-            implementation(libs.ktor.client.mock)
-            implementation(libs.mockito.kotlin)
-            implementation(libs.okhttp.mockwebserver)
-            @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
-            implementation(compose.uiTest)
-            implementation(compose.desktop.currentOs)
-            implementation(project(path = ":kmp", configuration = "jvmTestOutput"))
-        }
 
         commonMain.dependencies {
             implementation(projects.data)
@@ -97,34 +62,17 @@ kotlin {
             implementation(libs.koin.android)
             implementation(libs.androidx.browser)
         }
-        iosMain.dependencies {
-            implementation(libs.crashkios.crashlytics)
-            implementation(libs.kermit.crashlytics)
-        }
-        desktopMain.dependencies {
-            implementation(compose.desktop.currentOs)
-            implementation(libs.kotlinx.coroutines.swing)
-            implementation(libs.mcp.kotlin.sdk)
-            implementation(libs.ktor.server.core)
-            implementation(libs.ktor.server.cio)
-            implementation(libs.ktor.server.sse)
-            implementation(libs.java.keyring)
-            implementation(libs.posthog)
-            implementation(libs.nucleus.notification.linux)
-            implementation(libs.nucleus.notification.macos)
-            implementation(libs.nucleus.notification.windows)
-        }
     }
 }
 
 android {
-    namespace = "org.tasks"
+    namespace = "com.pisces312.todogit"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     sourceSets["main"].manifest.srcFile("src/androidMain/AndroidManifest.xml")
 
     defaultConfig {
-        applicationId = "org.tasks"
+        applicationId = "com.pisces312.todogit"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = appVersionCode
@@ -138,11 +86,8 @@ android {
     }
     flavorDimensions += "store"
     productFlavors {
-        create("googleplay") {
-            isDefault = true
-            dimension = "store"
-        }
         create("fdroid") {
+            isDefault = true
             dimension = "store"
         }
     }
@@ -165,67 +110,5 @@ android {
     dependencies {
         coreLibraryDesugaring(libs.desugar.jdk.libs)
         debugImplementation(compose.uiTooling)
-        "googleplayImplementation"(projects.googleplay)
-        "googleplayImplementation"(platform(libs.firebase))
-        "googleplayImplementation"(libs.firebase.messaging)
-        "googleplayImplementation"(libs.play.services.code.scanner)
     }
-}
-
-compose.desktop {
-    application {
-        mainClass = "MainKt"
-
-        nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "tasks-org"
-            packageVersion = version.toString()
-
-            modules(
-                "java.compiler",
-                "java.management",
-                "java.naming",
-                "java.security.jgss",
-                "java.sql",
-                "jdk.accessibility",
-                "jdk.httpserver",
-                "jdk.localedata",
-                "jdk.net",
-                "jdk.security.auth",
-                "jdk.unsupported",
-                "jdk.zipfs",
-            )
-        }
-    }
-}
-
-val sqliteNatives = providers.gradleProperty("sqliteNatives")
-    .map { layout.projectDirectory.dir(it) }
-
-kotlin.sourceSets.named("desktopMain") {
-    sqliteNatives.orNull?.let { resources.srcDir(it) }
-}
-
-if (providers.gradleProperty("release").isPresent) {
-    val libs = sqliteNatives.map { dir ->
-        listOf("windows_arm64/sqliteJni.dll", "osx_x64/libsqliteJni.dylib")
-            .map { dir.file("natives/$it").asFile }
-    }
-    tasks.named("desktopProcessResources") {
-        doFirst {
-            check(libs.orNull?.all { it.isFile } == true) {
-                "Release builds need -PsqliteNatives=<dir from build-sqlite-natives.sh>"
-            }
-        }
-    }
-}
-
-// Conveyor platform-specific Compose runtime dependencies
-dependencies {
-    "linuxAmd64"(compose.desktop.linux_x64)
-    "linuxAarch64"(compose.desktop.linux_arm64)
-    "macAmd64"(compose.desktop.macos_x64)
-    "macAarch64"(compose.desktop.macos_arm64)
-    "windowsAmd64"(compose.desktop.windows_x64)
-    "windowsAarch64"(compose.desktop.windows_arm64)
 }

@@ -1,25 +1,25 @@
 package com.todoroo.astrid.service
 
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.TaskSaver
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.TaskSaver
 import com.todoroo.astrid.gcal.GCalHelper
-import org.tasks.broadcast.RefreshBroadcaster
-import org.tasks.data.dao.AlarmDao
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.dao.GoogleTaskDao
-import org.tasks.data.dao.LocationDao
-import org.tasks.data.dao.TagDao
-import org.tasks.data.dao.TagDataDao
-import org.tasks.data.dao.TaskAttachmentDao
-import org.tasks.data.db.DbUtils.dbchunk
-import org.tasks.data.entity.Attachment
-import org.tasks.data.entity.CaldavAccount.Companion.pushesRemoteParent
-import org.tasks.data.entity.CaldavTask
-import org.tasks.data.entity.Geofence
-import org.tasks.data.entity.Task
-import org.tasks.data.entity.Task.Companion.NO_ID
-import org.tasks.preferences.Preferences
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.broadcast.RefreshBroadcaster
+import com.pisces312.todogit.data.dao.AlarmDao
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.dao.GoogleTaskDao
+import com.pisces312.todogit.data.dao.LocationDao
+import com.pisces312.todogit.data.dao.TagDao
+import com.pisces312.todogit.data.dao.TagDataDao
+import com.pisces312.todogit.data.dao.TaskAttachmentDao
+import com.pisces312.todogit.data.db.DbUtils.dbchunk
+import com.pisces312.todogit.data.entity.Attachment
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.pushesRemoteParent
+import com.pisces312.todogit.data.entity.CaldavTask
+import com.pisces312.todogit.data.entity.Geofence
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.entity.Task.Companion.NO_ID
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
 import javax.inject.Inject
 
 class TaskDuplicator @Inject constructor(

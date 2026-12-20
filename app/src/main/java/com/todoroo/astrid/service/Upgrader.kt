@@ -3,9 +3,6 @@ package com.todoroo.astrid.service
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.ColorRes
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import com.google.common.collect.ImmutableListMultimap
 import com.google.common.collect.ListMultimap
 import com.google.common.collect.Multimaps
@@ -13,40 +10,38 @@ import com.todoroo.astrid.core.SortHelper
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.runBlocking
-import org.tasks.R
-import org.tasks.Strings.isNullOrEmpty
-import org.tasks.caldav.VtodoCache
-import org.tasks.caldav.iCalendar
-import org.tasks.caldav.iCalendar.Companion.fromVtodo
-import org.tasks.caldav.iCalendar.Companion.order
-import org.tasks.caldav.iCalendar.Companion.parent
-import org.tasks.data.CaldavTaskContainer
-import org.tasks.data.Location
-import org.tasks.data.TaskMover
-import org.tasks.data.convertPictureUri
-import org.tasks.data.dao.CaldavDao
-import org.tasks.data.dao.DirtyDao
-import org.tasks.data.dao.FilterDao
-import org.tasks.data.dao.LocationDao
-import org.tasks.data.dao.TagDao
-import org.tasks.data.dao.TagDataDao
-import org.tasks.data.dao.TaskAttachmentDao
-import org.tasks.data.dao.TaskDao
-import org.tasks.data.dao.UpgraderDao
-import org.tasks.data.dao.UserActivityDao
-import org.tasks.data.db.Database
-import org.tasks.data.entity.CaldavTask
-import org.tasks.data.entity.Filter
-import org.tasks.data.entity.Tag
-import org.tasks.data.entity.TagData
-import org.tasks.filters.CaldavFilter
-import org.tasks.jobs.UpgradeIconSyncWork
-import org.tasks.jobs.networkConstraints
-import org.tasks.preferences.DefaultFilterProvider
-import org.tasks.preferences.Preferences
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
-import org.tasks.widget.AppWidgetManager
-import org.tasks.widget.WidgetPreferences
+import com.pisces312.todogit.R
+import com.pisces312.todogit.Strings.isNullOrEmpty
+import com.pisces312.todogit.caldav.VtodoCache
+import com.pisces312.todogit.caldav.iCalendar
+import com.pisces312.todogit.caldav.iCalendar.Companion.fromVtodo
+import com.pisces312.todogit.caldav.iCalendar.Companion.order
+import com.pisces312.todogit.caldav.iCalendar.Companion.parent
+import com.pisces312.todogit.data.CaldavTaskContainer
+import com.pisces312.todogit.data.Location
+import com.pisces312.todogit.data.TaskMover
+import com.pisces312.todogit.data.convertPictureUri
+import com.pisces312.todogit.data.dao.CaldavDao
+import com.pisces312.todogit.data.dao.DirtyDao
+import com.pisces312.todogit.data.dao.FilterDao
+import com.pisces312.todogit.data.dao.LocationDao
+import com.pisces312.todogit.data.dao.TagDao
+import com.pisces312.todogit.data.dao.TagDataDao
+import com.pisces312.todogit.data.dao.TaskAttachmentDao
+import com.pisces312.todogit.data.dao.TaskDao
+import com.pisces312.todogit.data.dao.UpgraderDao
+import com.pisces312.todogit.data.dao.UserActivityDao
+import com.pisces312.todogit.data.db.Database
+import com.pisces312.todogit.data.entity.CaldavTask
+import com.pisces312.todogit.data.entity.Filter
+import com.pisces312.todogit.data.entity.Tag
+import com.pisces312.todogit.data.entity.TagData
+import com.pisces312.todogit.filters.CaldavFilter
+import com.pisces312.todogit.preferences.DefaultFilterProvider
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.widget.AppWidgetManager
+import com.pisces312.todogit.widget.WidgetPreferences
 import timber.log.Timber
 import java.io.File
 import javax.inject.Inject
@@ -156,15 +151,6 @@ class Upgrader @Inject constructor(
                         preferences.groupMode = SortHelper.GROUP_NONE
                     }
                 }
-            }
-            run(from, V14_8) {
-                WorkManager.getInstance(context).enqueueUniqueWork(
-                    uniqueWorkName = "upload_icons",
-                    existingWorkPolicy = ExistingWorkPolicy.KEEP,
-                    request = OneTimeWorkRequestBuilder<UpgradeIconSyncWork>()
-                        .setConstraints(networkConstraints)
-                        .build()
-                )
             }
             run(from, Upgrade_14_11.VERSION) {
                 upgrade_14_11.get().migrateDefaultAlarms()
@@ -455,26 +441,26 @@ class Upgrader @Inject constructor(
         @ColorRes
         fun getLegacyColor(index: Int, def: Int): Int {
             return when (index) {
-                0 -> org.tasks.kmp.R.color.blue_grey_500
-                1 -> org.tasks.kmp.R.color.grey_900
-                2 -> org.tasks.kmp.R.color.red_500
-                3 -> org.tasks.kmp.R.color.pink_500
-                4 -> org.tasks.kmp.R.color.purple_500
-                5 -> org.tasks.kmp.R.color.deep_purple_500
-                6 -> org.tasks.kmp.R.color.indigo_500
-                7 -> org.tasks.kmp.R.color.blue_500
-                8 -> org.tasks.kmp.R.color.light_blue_500
-                9 -> org.tasks.kmp.R.color.cyan_500
-                10 -> org.tasks.kmp.R.color.teal_500
-                11 -> org.tasks.kmp.R.color.green_500
-                12 -> org.tasks.kmp.R.color.light_green_500
-                13 -> org.tasks.kmp.R.color.lime_500
-                14 -> org.tasks.kmp.R.color.yellow_500
-                15 -> org.tasks.kmp.R.color.amber_500
-                16 -> org.tasks.kmp.R.color.orange_500
-                17 -> org.tasks.kmp.R.color.deep_orange_500
-                18 -> org.tasks.kmp.R.color.brown_500
-                19 -> org.tasks.kmp.R.color.grey_500
+                0 -> com.pisces312.todogit.kmp.R.color.blue_grey_500
+                1 -> com.pisces312.todogit.kmp.R.color.grey_900
+                2 -> com.pisces312.todogit.kmp.R.color.red_500
+                3 -> com.pisces312.todogit.kmp.R.color.pink_500
+                4 -> com.pisces312.todogit.kmp.R.color.purple_500
+                5 -> com.pisces312.todogit.kmp.R.color.deep_purple_500
+                6 -> com.pisces312.todogit.kmp.R.color.indigo_500
+                7 -> com.pisces312.todogit.kmp.R.color.blue_500
+                8 -> com.pisces312.todogit.kmp.R.color.light_blue_500
+                9 -> com.pisces312.todogit.kmp.R.color.cyan_500
+                10 -> com.pisces312.todogit.kmp.R.color.teal_500
+                11 -> com.pisces312.todogit.kmp.R.color.green_500
+                12 -> com.pisces312.todogit.kmp.R.color.light_green_500
+                13 -> com.pisces312.todogit.kmp.R.color.lime_500
+                14 -> com.pisces312.todogit.kmp.R.color.yellow_500
+                15 -> com.pisces312.todogit.kmp.R.color.amber_500
+                16 -> com.pisces312.todogit.kmp.R.color.orange_500
+                17 -> com.pisces312.todogit.kmp.R.color.deep_orange_500
+                18 -> com.pisces312.todogit.kmp.R.color.brown_500
+                19 -> com.pisces312.todogit.kmp.R.color.grey_500
                 20 -> R.color.white_100
                 else -> def
             }

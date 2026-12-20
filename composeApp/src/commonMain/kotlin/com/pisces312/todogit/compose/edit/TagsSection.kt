@@ -1,0 +1,137 @@
+package com.pisces312.todogit.compose.edit
+
+import com.pisces312.todogit.compose.components.SymbolIcon
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
+import com.pisces312.todogit.compose.chips.Chip
+import com.pisces312.todogit.compose.chips.ChipGroup
+import com.pisces312.todogit.data.entity.TagData
+import com.pisces312.todogit.themes.TasksIcons
+import todogit.kmp.generated.resources.Res
+import todogit.kmp.generated.resources.add_tag
+import todogit.kmp.generated.resources.drawer_tags
+
+@Composable
+fun TagsSection(
+    tags: List<TagData>,
+    colorProvider: (Int) -> Int,
+    onClick: () -> Unit,
+    onClear: (TagData) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TaskEditCard(modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            TaskEditSectionLabel(
+                text = stringResource(Res.string.drawer_tags),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            ChipGroup {
+                tags.sortedBy(TagData::name).forEach { tag ->
+                    Chip(
+                        icon = tag.icon ?: TasksIcons.LABEL,
+                        name = tag.name,
+                        theme = tag.color ?: 0,
+                        showText = true,
+                        showIcon = true,
+                        onClick = onClick,
+                        colorProvider = colorProvider,
+                        clear = { onClear(tag) },
+                    )
+                }
+                AddTagChip(onClick = onClick)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddTagChip(onClick: () -> Unit) {
+    val shape = MaterialTheme.shapes.small
+    val borderColor = MaterialTheme.colorScheme.outline
+    val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    CompositionLocalProvider(
+        LocalMinimumInteractiveComponentSize provides Dp.Unspecified
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = Color.Transparent,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 26.dp)
+                .dashedBorder(color = borderColor, shape = shape),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                SymbolIcon(
+                    name = TasksIcons.ADD,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = contentColor,
+                )
+                Text(
+                    text = stringResource(Res.string.add_tag),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor,
+                )
+            }
+        }
+    }
+}
+
+private fun Modifier.dashedBorder(
+    color: Color,
+    shape: Shape,
+    strokeWidth: Dp = 1.5.dp,
+    dashLength: Dp = 4.dp,
+    gapLength: Dp = 4.dp,
+): Modifier = drawWithCache {
+    val strokePx = strokeWidth.toPx()
+    val inset = strokePx / 2f
+    val stroke = Stroke(
+        width = strokePx,
+        pathEffect = PathEffect.dashPathEffect(
+            floatArrayOf(dashLength.toPx(), gapLength.toPx())
+        ),
+    )
+    val outline = shape.createOutline(
+        Size(size.width - strokePx, size.height - strokePx),
+        layoutDirection,
+        this,
+    )
+    onDrawBehind {
+        translate(left = inset, top = inset) {
+            drawOutline(outline = outline, color = color, style = stroke)
+        }
+    }
+}

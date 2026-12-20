@@ -31,7 +31,6 @@
 -dontwarn org.apache.log4j.**             # ignore warnings from log4j dependency
 -dontwarn com.github.erosb.jsonsKema.**   # ical4android
 -dontwarn org.jparsec.**                  # ical4android
--keep class * implements at.bitfire.dav4jvm.PropertyFactory { *; }
 
 -keep class * implements net.fortuna.ical4j.model.ComponentFactory { <init>(); }
 -keep class * implements net.fortuna.ical4j.model.ParameterFactory { <init>(); }
@@ -42,16 +41,10 @@
 -keepnames class net.fortuna.ical4j.transform.rfc5545.TzHelper
 -keep class at.bitfire.ical4android.AndroidCompatTimeZoneRegistry$Factory { *; }
 
-# https://github.com/google/google-api-java-client-samples/blob/34c3b43cb15f4ee1b636a0e01521cc81a2451dcd/tasks-android-sample/proguard-google-api-client.txt
--keepclassmembers class * {
-  @com.google.api.client.util.Key <fields>;
-}
--keep,allowobfuscation class * extends com.google.api.client.util.GenericData { <init>(); }
+# Google Tasks sync was removed from TodoGit; no reflection keep rules needed.
 -dontwarn com.google.api.client.extensions.android.**
 -dontwarn com.google.api.client.googleapis.extensions.android.**
--dontwarn com.google.android.gms.**
 -dontnote java.nio.file.Files, java.nio.file.Path
--dontnote **.ILicensingService
 -dontnote sun.misc.Unsafe
 -dontwarn sun.misc.Unsafe
 
@@ -62,12 +55,6 @@
 -dontwarn org.json.JSONString
 
 
-# microsoft authentication
-
--dontwarn com.microsoft.device.display.DisplayMask
--dontwarn com.google.android.libraries.identity.**
--dontwarn edu.umd.cs.findbugs.annotations.**
--dontwarn com.google.crypto.tink.subtle.**
 -dontwarn net.jcip.annotations.**
 
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }

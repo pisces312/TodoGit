@@ -1,52 +1,48 @@
-Astrid was a popular cross-platform productivity service that was [acquired](https://web.archive.org/web/20130811052500/http://blog.astrid.com/blog/2013/05/01/yahoo-acquires-astrid/) and [discontinued](https://techcrunch.com/2013/07/06/astrid-goes-dark-august-5-goodnight-sweet-squid/) in 2013. The source code from Astrid's open source Android app serves as the basis of Tasks.
+# TodoGit
 
-[<img src="https://play.google.com/intl/en_us/badges/images/generic/en_badge_web_generic.png"
-    alt="Get it on Google Play"
-    height="80">](https://play.google.com/store/apps/details?id=org.tasks)
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
-    alt="Get it on F-Droid"
-    height="80">](https://f-droid.org/packages/org.tasks)
+TodoGit is a free, open-source task manager for Android. Your tasks live on your device
+and are available offline without signing in. Use Git sync to keep a versioned copy
+in a repository you choose.
 
-**Desktop (alpha):** [tasks.org/download](https://tasks.org/download)
+## Added in TodoGit
 
-**Pebble:**
-[Rebble store](https://apps.rebble.io/en_US/application/69c598c0f20a0a0009e54acf) ·
-[Repebble store](https://apps.repebble.com/13e39c547aee442eb19a4755)
+- **Git sync.** Send readable JSON task snapshots to your own Git remote over SSH.
+  Each commit records what changed. Open **Settings → Backups → Git Sync** to configure it.
+- **Inline editing.** Edit task and subtask titles where they appear. Use the arrow
+  at the end of a task row to open its details.
+- **Faster subtask management.** Add subtasks directly from the list and delete all
+  completed subtasks for a task in one action.
+- **Per-list defaults.** Choose the default priority for new tasks in each list.
+- **Portable settings.** Export and import app settings separately from task backups.
 
-Please visit [tasks.org](https://tasks.org) for end user documentation and support
+TodoGit also includes task lists, recurring tasks, reminders, tags, filters, and home-screen widgets.
 
----
+## Data and accounts
 
-[![Donate with Bitcoin](https://img.shields.io/badge/bitcoin-donate-yellow.svg?logo=bitcoin)](https://tasks.org/docs/donate)
-[![PayPal donate button](https://img.shields.io/badge/paypal-donate-yellow.svg?logo=paypal)](https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=alex@tasks.org)
-[![Liberapay donate button](https://img.shields.io/liberapay/receives/tasks.svg?logo=liberapay)](https://liberapay.com/tasks/donate)
+TodoGit has no app account, paid tier, or telemetry. Git sync uses the SSH key and remote
+you configure. Maps and address lookup use online services, including OpenStreetMap and
+the Tasks.org Nominatim endpoint.
+The release build also supports system-managed backups when Android backup is enabled.
 
-[![build](https://github.com/tasks/tasks/actions/workflows/bundle.yml/badge.svg)](https://github.com/tasks/tasks/actions/workflows/bundle.yml) [![weblate](https://hosted.weblate.org/widgets/tasks/-/android/svg-badge.svg)](https://hosted.weblate.org/engage/tasks/?utm_source=widget) 
+## Build
 
-### Verifying release signatures
+```bash
+./build.sh              # release, generic flavor, arm64-v8a (default)
+```
 
-**Google Play (`org.tasks` on Play Store, `tasks-googleplay-*.apk` on GitHub Releases)**
+Release builds are signed via environment variables; see
+[`docs/build-and-environment.md`](docs/build-and-environment.md). Requires Android SDK
+and JDK (see docs for exact versions).
 
-- SHA-256: `9F:78:EE:B2:7C:90:2A:98:1B:3B:FB:51:F6:FE:78:90:49:A0:0C:C1:AA:F0:83:B4:ED:16:B9:85:4B:3D:28:83`
-- SHA-1: `B0:47:B4:F2:45:F9:9C:62:62:E2:68:85:5F:75:64:35:72:02:0B:F6`
+## Moving from Tasks.org
 
-**F-Droid APK (`tasks-fdroid-*.apk` on GitHub Releases, _not_ official F-Droid release)**
+TodoGit (`com.pisces312.todogit`) installs alongside Tasks.org (`org.tasks`). To move
+local tasks, export a JSON backup in the old app and restore it in TodoGit.
+Cloud accounts from the old app cannot sync in TodoGit.
 
-- SHA-256: `5E:FD:4E:D0:BA:CC:BF:D3:C1:17:98:7E:BE:AC:34:CF:60:1D:08:31:EC:4B:B3:E5:97:46:77:42:13:05:69:FD`
-- SHA-1: `4B:0D:89:62:ED:F2:39:DD:7E:9C:87:A4:BD:EB:A1:90:75:85:14:4C`
+## Upstream and license
 
-**macOS** (`tasks-org-*-mac-*.zip` on GitHub Releases)
-
-- Team ID: `447244PVXH`
-- SHA-256: `49:5E:DF:DA:F2:C9:DD:F7:BF:B1:12:BA:D3:1B:EF:BB:50:2E:2E:DC:ED:3D:9A:8A:AE:86:5B:DE:F5:F6:C9:F6`
-
-**Linux apt repo** (`update.tasks.org`)
-
-- Fingerprint: `224F A88A 5A19 A03B 0682 7A1B F60C E212 7D6B BBDE`
-- Public key: https://update.tasks.org/keys.asc
-
-### Communication
-
-You can submit questions to [GitHub Discussions](https://github.com/tasks/tasks/discussions).
-
-If you have a suggestion or want to report a bug, please see [CONTRIBUTING.md](CONTRIBUTING.md).
+TodoGit is an independently maintained fork of [Tasks.org](https://github.com/tasks/tasks)
+by [pisces312](https://github.com/pisces312), licensed under GPL-3.0. The original source
+is copyright of its respective authors. See [LICENSE](LICENSE) and [NOTICE](NOTICE)
+for the license and attribution. Both are also available offline under **Settings → About**.

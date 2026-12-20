@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Tasks.org Build Script (Git Bash / Linux / macOS)
+# TodoGit Build Script (Git Bash / Linux / macOS)
 # Usage: ./build.sh [debug|release] [flavor] [abi]
 #
 # Examples:
 #   ./build.sh                          # Build generic release, arm64-v8a only (default)
 #   ./build.sh debug                    # Build generic debug, arm64-v8a only
 #   ./build.sh release generic          # Build generic release, arm64-v8a only
-#   ./build.sh release googleplay       # Build googleplay release, arm64-v8a only
 #   ./build.sh release generic all      # Build generic release, all ABIs
 #   ./build.sh release generic armeabi-v7a  # Build generic release, armeabi-v7a only
 
@@ -22,8 +21,8 @@ case "$BUILD_TYPE" in
     *) echo "Error: build type must be 'debug' or 'release', got '$BUILD_TYPE'"; exit 1 ;;
 esac
 case "$FLAVOR" in
-    generic|googleplay) ;;
-    *) echo "Error: flavor must be 'generic' or 'googleplay', got '$FLAVOR'"; exit 1 ;;
+    generic) ;;
+    *) echo "Error: flavor must be 'generic', got '$FLAVOR'"; exit 1 ;;
 esac
 
 # Colors
@@ -34,7 +33,7 @@ CYAN='\033[0;36m'
 NC='\033[0m' # No Color
 
 echo -e "${CYAN}========================================${NC}"
-echo -e "${CYAN}  Tasks.org Build Script${NC}"
+echo -e "${CYAN}  TodoGit Build Script${NC}"
 echo -e "${CYAN}========================================${NC}"
 echo ""
 echo -e "  Build Type : ${YELLOW}${BUILD_TYPE}${NC}"
@@ -82,21 +81,15 @@ if [ "$ABI" != "all" ]; then
     ABI_PARAM="-PbuildAbi=$ABI"
 fi
 
-# Skip Crashlytics upload for generic flavor (no network access in China)
-SKIP_TASK=""
-if [ "$FLAVOR" = "generic" ] && [ "$BUILD_TYPE" = "release" ]; then
-    SKIP_TASK="-x uploadCrashlyticsMappingFileGenericRelease"
-fi
-
 echo -e "${GREEN}[BUILD] Starting...${NC}"
 echo ""
 
 # Run build
 if [ -f "./gradlew" ]; then
     chmod +x ./gradlew
-    ./gradlew --no-daemon "$TASK" $SKIP_TASK $ABI_PARAM
+    ./gradlew --no-daemon "$TASK" $ABI_PARAM
 else
-    gradle --no-daemon "$TASK" $SKIP_TASK $ABI_PARAM
+    gradle --no-daemon "$TASK" $ABI_PARAM
 fi
 
 EXIT_CODE=$?

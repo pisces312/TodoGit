@@ -2,15 +2,15 @@
 
 package com.todoroo.astrid.service
 
-import org.tasks.data.dao.DirtyDao
-import org.tasks.data.dao.UpgraderDao
-import org.tasks.data.entity.Task
-import org.tasks.repeats.Frequency
-import org.tasks.repeats.RecurrenceUtils.LAST_DAY_OF_MONTH
-import org.tasks.repeats.RecurrenceUtils.newRecur
-import org.tasks.service.Upgrade
-import org.tasks.time.DateTime
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.data.dao.DirtyDao
+import com.pisces312.todogit.data.dao.UpgraderDao
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.repeats.Frequency
+import com.pisces312.todogit.repeats.RecurrenceUtils.LAST_DAY_OF_MONTH
+import com.pisces312.todogit.repeats.RecurrenceUtils.newRecur
+import com.pisces312.todogit.service.Upgrade
+import com.pisces312.todogit.time.DateTime
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
 
 class Upgrade_15_11(
     private val upgraderDao: UpgraderDao,

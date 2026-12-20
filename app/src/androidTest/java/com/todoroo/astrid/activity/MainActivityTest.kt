@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.tasks.extensions.isFromHistory
+import com.pisces312.todogit.extensions.isFromHistory
 
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {

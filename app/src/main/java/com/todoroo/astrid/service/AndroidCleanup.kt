@@ -5,15 +5,15 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import org.tasks.data.dao.DeletionDao
-import org.tasks.data.dao.LocationDao
-import org.tasks.data.dao.UserActivityDao
-import org.tasks.data.pictureUri
-import org.tasks.files.FileHelper
-import org.tasks.location.LocationService
-import org.tasks.notifications.CancelReason
-import org.tasks.notifications.NotificationManager
-import org.tasks.service.TaskCleanup
+import com.pisces312.todogit.data.dao.DeletionDao
+import com.pisces312.todogit.data.dao.LocationDao
+import com.pisces312.todogit.data.dao.UserActivityDao
+import com.pisces312.todogit.data.pictureUri
+import com.pisces312.todogit.files.FileHelper
+import com.pisces312.todogit.location.LocationService
+import com.pisces312.todogit.notifications.CancelReason
+import com.pisces312.todogit.notifications.NotificationManager
+import com.pisces312.todogit.service.TaskCleanup
 import javax.inject.Inject
 
 class AndroidCleanup @Inject constructor(

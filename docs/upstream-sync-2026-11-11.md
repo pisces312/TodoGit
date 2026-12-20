@@ -46,7 +46,7 @@ git switch main && git merge --ff-only sync/upstream-20261111
 
 | 文件 | 冲突原因 | 处理 |
 |---|---|---|
-| `kmp/src/jvmTest/kotlin/org/tasks/icalendar/VTodoFieldFidelityTest.kt` | 双方都改 import 区，且都针对 floating iCal 时间的 JVM 默认时区依赖 | **保留 fork 语义 + 叠加上游**：保留 `org.tasks.time.DateTime` 与时区无关的 `DateTime(1998,4,15,0,0).millis` 断言，同时加入上游 `@BeforeTest` / `@AfterTest` 把 JVM 默认时区固定为 UTC。理由：fork 的 `645784e2c2` 同时改了生产代码 `kmp/.../caldav/Task.kt` 的 `utcTimestamp()`（把无 Z 的 CREATED / LAST-MODIFIED / DTSTAMP 按 UTC 重读），该定制必须保留，因此不能采用上游「恢复硬编码 epoch」的写法；UTC pin 与本断言兼容且让测试更确定 |
+| `kmp/src/jvmTest/kotlin/org/tasks/icalendar/VTodoFieldFidelityTest.kt` | 双方都改 import 区，且都针对 floating iCal 时间的 JVM 默认时区依赖 | **保留 fork 语义 + 叠加上游**：保留 `com.pisces312.todogit.time.DateTime` 与时区无关的 `DateTime(1998,4,15,0,0).millis` 断言，同时加入上游 `@BeforeTest` / `@AfterTest` 把 JVM 默认时区固定为 UTC。理由：fork 的 `645784e2c2` 同时改了生产代码 `kmp/.../caldav/Task.kt` 的 `utcTimestamp()`（把无 Z 的 CREATED / LAST-MODIFIED / DTSTAMP 按 UTC 重读），该定制必须保留，因此不能采用上游「恢复硬编码 epoch」的写法；UTC pin 与本断言兼容且让测试更确定 |
 | `kmp/src/commonMain/kotlin/org/tasks/logging/FileLogWriter.kt` | **非文本冲突的语义冲突**：上游把 `sink` 从 `BufferedSink` 改成 `BufferedSink?`（`openSink()` 失败返回 null、`write()` 捕获 `IOException`），fork 的 `close()`（`60aecf31d9` 关闭桌面日志文件）仍写 `sink.close()` | 改为 `sink?.close()`。首次编译在 `:kmp:compileDebugKotlinAndroid` 报 `Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'BufferedSink?'`。`merge-tree` 未列出此文件，说明「自动合并成功 ≠ 语义兼容」 |
 
 其余 12 个双方都改过的文件自动合并后已逐一抽查 fork 定制仍在（见第 5 节）：
@@ -87,10 +87,10 @@ git switch main && git merge --ff-only sync/upstream-20261111
 
 | 检查项 | 结果 |
 |---|---|
-| 5.1 `opentasks_authority` | `app/build.gradle.kts:61` defaultConfig + `:103` buildTypes.debug 覆盖均在；逆向校验 debug=`org.tasks.debug.opentasks`、release=`org.tasks.opentasks` |
-| 5.2 debug 独立包名与图标 | `applicationIdSuffix=".debug"` 在；合并清单 `android:icon`/`roundIcon`=`@mipmap/ic_launcher_red`；自定义权限均为 `org.tasks.debug.permission.*`，无裸 `org.tasks.permission.*`；`kmp/build.gradle.kts:258` 的 `APPLICATION_ID` 带 `.debug` |
+| 5.1 `opentasks_authority` | `app/build.gradle.kts:61` defaultConfig + `:103` buildTypes.debug 覆盖均在；逆向校验 debug=`com.pisces312.todogit.debug.opentasks`、release=`com.pisces312.todogit.opentasks` |
+| 5.2 debug 独立包名与图标 | `applicationIdSuffix=".debug"` 在；合并清单 `android:icon`/`roundIcon`=`@mipmap/ic_launcher_red`；自定义权限均为 `com.pisces312.todogit.debug.permission.*`，无裸 `com.pisces312.todogit.permission.*`；`kmp/build.gradle.kts:258` 的 `APPLICATION_ID` 带 `.debug` |
 | 5.3 构建与签名定制 | `splits.abi` + `-PbuildAbi` 生效；`signingConfigs.release` 只读 4 个环境变量；JGit 三件套 + `app/proguard.pro` 的 keep 规则在；`oss-licenses-plugin` 仍启用；`HelpAndFeedback.canOpenThirdPartyLicenses()` 未被覆盖 |
-| 5.4 google-services 双 client | `app/google-services.json` 同时含 `org.tasks` 与 `org.tasks.debug`；debug/release 整包均通过 |
+| 5.4 google-services 双 client | `app/google-services.json` 同时含 `com.pisces312.todogit` 与 `com.pisces312.todogit.debug`；debug/release 整包均通过 |
 | 5.5 版本号 | `version.properties` = 15.14 / 151400（偶数，满足 settings.gradle.kts 断言） |
 | 5.6 fork 功能与文案 | `app/src/main/java/org/tasks/backup/Git*.kt` 5 个文件在；`strings.xml` 中 `git_sync*` / `export_settings` / `import_settings` 共 34 条；两个 `BuildSetup.kt` 的 `GitSyncLogCollector.timberTree` 在；kmp en/zh 的 `drawer_sort_*`、`drawer_reorder_hint`、`app_default` 各 1 条均在 |
 | 5.7 语言资源 symlink | `app/src/main/res` 与 `kmp/.../composeResources` 下均无 `values-in` / `values-iw` 残留（上游本次改的是 `values-he`） |
@@ -109,8 +109,8 @@ git switch main && git merge --ff-only sync/upstream-20261111
 | `./gradlew :kmp:testDebugUnitTest -PbuildAbi=arm64-v8a` | 通过 |
 | `./gradlew :kmp:jvmTest -PbuildAbi=arm64-v8a` | 通过（覆盖冲突文件 `VTodoFieldFidelityTest`） |
 | 额外：`:app:compileGoogleplayDebugKotlin`、`:composeApp:compileKotlinDesktop` | 均通过（上游改动集中在 googleplay / 桌面，generic 编译不覆盖） |
-| `aapt2 dump badging` | debug=`org.tasks.debug`、release=`org.tasks`，versionName=15.14 / versionCode=151400 |
-| `aapt2 dump resources … string/opentasks_authority` | debug=`org.tasks.debug.opentasks`、release=`org.tasks.opentasks` |
+| `aapt2 dump badging` | debug=`com.pisces312.todogit.debug`、release=`com.pisces312.todogit`，versionName=15.14 / versionCode=151400 |
+| `aapt2 dump resources … string/opentasks_authority` | debug=`com.pisces312.todogit.debug.opentasks`、release=`com.pisces312.todogit.opentasks` |
 | `apksigner verify --print-certs`（release） | V2 签名有效，`CN=pisces312` |
 | `mapping.txt` 中 `org.eclipse.jgit` | 31530 行命中，keep 规则生效 |
 | 冲突标记残留扫描 | 无 |

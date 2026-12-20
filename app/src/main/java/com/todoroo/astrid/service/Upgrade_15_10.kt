@@ -2,10 +2,10 @@
 
 package com.todoroo.astrid.service
 
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Alarm.Companion.TYPE_RANDOM
-import org.tasks.preferences.Preferences
-import org.tasks.time.ONE_HOUR
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_RANDOM
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.time.ONE_HOUR
 import javax.inject.Inject
 
 class Upgrade_15_10 @Inject constructor(

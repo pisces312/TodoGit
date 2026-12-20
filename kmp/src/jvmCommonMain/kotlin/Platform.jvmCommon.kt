@@ -1,6 +1,6 @@
-package org.tasks.kmp
+package com.pisces312.todogit.kmp
 
-import org.tasks.extensions.parseInteger
+import com.pisces312.todogit.extensions.parseInteger
 
 actual fun osDescription(): String =
     "${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})"

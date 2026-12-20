@@ -1,10 +1,10 @@
-package org.tasks.kmp
+package com.pisces312.todogit.kmp
 
-import org.tasks.kmp.org.tasks.time.TextStyle
-import org.tasks.kmp.org.tasks.time.formatTimeString
-import org.tasks.kmp.org.tasks.time.toJavaTextStyle
-import org.tasks.kmp.org.tasks.time.toLocalDateTime
-import org.tasks.extensions.toLocale
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.TextStyle
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.formatTimeString
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.toJavaTextStyle
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.toLocalDateTime
+import com.pisces312.todogit.extensions.toLocale
 
 actual fun formatTime(timestamp: Long, is24HourFormat: Boolean): String =
     formatTimeString(timestamp.toLocalDateTime(), is24HourFormat)

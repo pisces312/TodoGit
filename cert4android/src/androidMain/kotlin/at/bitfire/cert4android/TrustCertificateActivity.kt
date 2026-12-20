@@ -39,9 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import tasks.cert4android.generated.resources.Res
-import tasks.cert4android.generated.resources.trust_certificate_press_back_to_reject
-import tasks.cert4android.generated.resources.trust_certificate_reset_info
+import todogit.cert4android.generated.resources.Res
+import todogit.cert4android.generated.resources.trust_certificate_press_back_to_reject
+import todogit.cert4android.generated.resources.trust_certificate_reset_info
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString

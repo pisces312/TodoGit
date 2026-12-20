@@ -55,28 +55,20 @@
   <!-- *********************************** -->
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
-  <!-- ******************************************************* -->
-  <!-- google task/etesync/caldav sync and google drive upload -->
-  <!-- ******************************************************* -->
+  <!-- *************************************** -->
+  <!-- network access for sync and attachments -->
+  <!-- *************************************** -->
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 
-  <!-- **************************************** -->
-  <!-- google task sync and google drive upload -->
-  <!-- **************************************** -->
-  <uses-permission android:name="com.google.android.providers.gsf.permission.READ_GSERVICES"/>
-  <uses-permission android:name="com.google.android.googleapps.permission.GOOGLE_AUTH"/>
+  <uses-permission android:name="android.permission.GET_ACCOUNTS" tools:node="remove" />
 
   <!-- ****************************** -->
   <!-- Check DAVx5/EteSync sync state -->
   <!-- ****************************** -->
   <uses-permission android:name="android.permission.READ_SYNC_STATS" />
 
-  <!-- ******************************** -->
-  <!-- Microsoft Authentication Library -->
-  <!-- ******************************** -->
-
-  <uses-permission android:name="android.permission.GET_ACCOUNTS" tools:node="remove" />
+  <!-- ****************************** -->
   <uses-feature
       android:name="android.hardware.nfc"
       android:required="false" />
@@ -161,7 +153,7 @@
   <application
     android:pageSizeCompat="enabled"
     android:allowBackup="true"
-    android:backupAgent="org.tasks.backup.TasksBackupAgent"
+    android:backupAgent="com.pisces312.todogit.backup.TasksBackupAgent"
     android:backupInForeground="true"
     android:fullBackupOnly="false"
     android:icon="@mipmap/ic_launcher_blue"
@@ -176,38 +168,10 @@
     android:localeConfig="@xml/locales_config">
 
     <activity
-      android:name="net.openid.appauth.RedirectUriReceiverActivity"
-      android:exported="true"
-      tools:node="replace">
-      <intent-filter>
-        <action android:name="android.intent.action.VIEW"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-        <category android:name="android.intent.category.BROWSABLE"/>
-        <data android:scheme="@string/google_oauth_scheme" />
-      </intent-filter>
-      <intent-filter>
-        <action android:name="android.intent.action.VIEW"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-        <category android:name="android.intent.category.BROWSABLE"/>
-        <data android:scheme="org.tasks.github.a50fdbf3e289a7fb2fc6" />
-      </intent-filter>
-      <intent-filter>
-        <action android:name="android.intent.action.VIEW"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-        <category android:name="android.intent.category.BROWSABLE"/>
-        <data android:scheme="org.tasks.apple" />
-      </intent-filter>
-    </activity>
-
-    <activity
       android:name=".auth.SignInActivity"
       android:theme="@style/TranslucentDialog"
       android:windowSoftInputMode="stateHidden" >
     </activity>
-
-    <meta-data
-      android:name="com.google.android.backup.api_key"
-      android:value="@string/backup_api_key" />
 
     <!-- ====================================================== Activities = -->
 
@@ -259,8 +223,8 @@
         <data
           android:scheme="content"
           android:host="${applicationId}.api"
-          android:mimeType="vnd.android.cursor.item/vnd.org.tasks.task" />
-        <data android:mimeType="vnd.android.cursor.dir/vnd.org.tasks.task" />
+          android:mimeType="vnd.android.cursor.item/vnd.com.pisces312.todogit.task" />
+        <data android:mimeType="vnd.android.cursor.dir/vnd.com.pisces312.todogit.task" />
       </intent-filter>
     </activity>
 
@@ -329,10 +293,7 @@
         android:name=".compose.accounts.AddAccountActivity"
         android:theme="@style/Tasks" />
 
-    <activity
-        android:name=".billing.LinkDesktopActivity"
-        android:theme="@style/Tasks" />
-
+    
     <!-- ======================================================= Receivers = -->
 
     <!-- widgets -->
@@ -356,7 +317,7 @@
         android:name=".widget.RequestPinWidgetReceiver"
         android:exported="false">
       <intent-filter>
-        <action android:name="org.tasks.CONFIGURE_WIDGET" />
+        <action android:name="com.pisces312.todogit.CONFIGURE_WIDGET" />
       </intent-filter>
     </receiver>
 
@@ -398,13 +359,13 @@
     <provider
       android:authorities="${applicationId}"
       android:exported="true"
-      android:name="org.tasks.provider.TasksContentProvider"
+      android:name="com.pisces312.todogit.provider.TasksContentProvider"
       android:readPermission="${applicationId}.permission.READ_TASKS"/>
 
     <provider
       android:authorities="${applicationId}.api"
       android:exported="true"
-      android:name="org.tasks.api.TasksApiHiltProvider"
+      android:name="com.pisces312.todogit.api.TasksApiHiltProvider"
       android:readPermission="${applicationId}.permission.READ_TASKS"
       android:writePermission="${applicationId}.permission.WRITE_TASKS"/>
 
@@ -578,7 +539,7 @@
         android:value="Display a count of active tasks"/>
       <meta-data
         android:name="settingsActivity"
-        android:value="org.tasks.dashclock.DashClockSettings"/>
+        android:value="com.pisces312.todogit.dashclock.DashClockSettings"/>
     </service>
 
     <activity
@@ -646,7 +607,7 @@
       </intent-filter>
     </receiver>
 
-    <receiver android:name="org.tasks.jobs.NotificationReceiver" />
+    <receiver android:name="com.pisces312.todogit.jobs.NotificationReceiver" />
 
     <activity
         android:name="com.todoroo.astrid.activity.MainActivity"
@@ -690,14 +651,12 @@
       </intent-filter>
     </activity>
 
-      <activity android:name="org.tasks.sync.microsoft.MicrosoftListSettingsActivity" />
-
       <activity
-          android:name="org.tasks.dialogs.SortSettingsActivity"
+          android:name="com.pisces312.todogit.dialogs.SortSettingsActivity"
           android:theme="@style/TranslucentWindow" />
 
     <activity
-        android:name="org.tasks.repeats.CustomRecurrenceActivity"
+        android:name="com.pisces312.todogit.repeats.CustomRecurrenceActivity"
         android:theme="@style/Tasks" />
 
     <!-- launcher icons -->
@@ -1049,7 +1008,7 @@
     <meta-data android:name="com.samsung.android.multidisplay.keep_process_alive" android:value="true"/>
 
     <service
-      android:name="org.tasks.appfunctions.TasksAppFunctionService"
+      android:name="com.pisces312.todogit.appfunctions.TasksAppFunctionService"
       android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
       android:exported="true"
       tools:targetApi="36">

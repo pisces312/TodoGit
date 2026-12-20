@@ -9,9 +9,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.tasks.R
-import org.tasks.TestUtilities.newPreferences
-import org.tasks.preferences.Preferences
+import com.pisces312.todogit.R
+import com.pisces312.todogit.TestUtilities.newPreferences
+import com.pisces312.todogit.preferences.Preferences
 
 @RunWith(AndroidJUnit4::class)
 class Upgrade_11_12_3_Test {

@@ -3,8 +3,8 @@ package com.todoroo.astrid.repeats
 import com.natpryce.makeiteasy.MakeItEasy
 import com.natpryce.makeiteasy.PropertyValue
 import com.todoroo.astrid.alarms.AlarmService
-import org.tasks.data.TaskSaver
-import org.tasks.data.entity.Task
+import com.pisces312.todogit.data.TaskSaver
+import com.pisces312.todogit.data.entity.Task
 import com.todoroo.astrid.gcal.GCalHelper
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -12,10 +12,10 @@ import org.mockito.Mockito.anyLong
 import org.mockito.Mockito.anySet
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
-import org.tasks.LocalBroadcastManager
-import org.tasks.data.createDueDate
-import org.tasks.makers.TaskMaker
-import org.tasks.time.DateTime
+import com.pisces312.todogit.LocalBroadcastManager
+import com.pisces312.todogit.data.createDueDate
+import com.pisces312.todogit.makers.TaskMaker
+import com.pisces312.todogit.time.DateTime
 
 abstract class RepeatTests {
     private val alarmService = mock(AlarmService::class.java)

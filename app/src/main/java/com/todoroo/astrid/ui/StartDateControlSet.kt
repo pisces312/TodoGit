@@ -14,20 +14,20 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.runBlocking
-import org.tasks.R
-import org.tasks.compose.edit.StartDateRow
-import org.tasks.compose.pickers.StartDatePickerSheet
-import org.tasks.compose.pickers.labelWithTime
-import org.tasks.compose.rememberDateFormatter
-import org.tasks.data.entity.Alarm
-import org.tasks.extensions.Context.is24HourFormat
-import org.tasks.extensions.hideKeyboardThen
-import org.tasks.kmp.org.tasks.time.DateStyle
-import org.tasks.preferences.Preferences
-import org.tasks.time.DateTimeUtils2.currentTimeMillis
-import org.tasks.time.startOfDay
-import org.tasks.time.withMillisOfDay
-import org.tasks.ui.TaskEditControlFragment
+import com.pisces312.todogit.R
+import com.pisces312.todogit.compose.edit.StartDateRow
+import com.pisces312.todogit.compose.pickers.StartDatePickerSheet
+import com.pisces312.todogit.compose.pickers.labelWithTime
+import com.pisces312.todogit.compose.rememberDateFormatter
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.extensions.Context.is24HourFormat
+import com.pisces312.todogit.extensions.hideKeyboardThen
+import com.pisces312.todogit.kmp.com.pisces312.todogit.time.DateStyle
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
+import com.pisces312.todogit.time.startOfDay
+import com.pisces312.todogit.time.withMillisOfDay
+import com.pisces312.todogit.ui.TaskEditControlFragment
 import javax.inject.Inject
 
 @AndroidEntryPoint

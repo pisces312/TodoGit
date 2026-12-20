@@ -20,17 +20,17 @@ import com.google.accompanist.permissions.PermissionStatus
 import com.google.accompanist.permissions.rememberPermissionState
 import com.todoroo.andlib.utility.AndroidUtilities
 import dagger.hilt.android.AndroidEntryPoint
-import org.tasks.R
-import org.tasks.activities.DateAndTimePickerActivity
-import org.tasks.compose.edit.AlarmRow
-import org.tasks.compose.pickers.RingModeDialog
-import org.tasks.compose.rememberReminderPermissionState
-import org.tasks.data.entity.Alarm
-import org.tasks.data.entity.Alarm.Companion.TYPE_DATE_TIME
-import org.tasks.date.DateTimeUtils
-import org.tasks.extensions.Context.openReminderSettings
-import org.tasks.scheduling.NotificationSchedulerWork
-import org.tasks.ui.TaskEditControlFragment
+import com.pisces312.todogit.R
+import com.pisces312.todogit.activities.DateAndTimePickerActivity
+import com.pisces312.todogit.compose.edit.AlarmRow
+import com.pisces312.todogit.compose.pickers.RingModeDialog
+import com.pisces312.todogit.compose.rememberReminderPermissionState
+import com.pisces312.todogit.data.entity.Alarm
+import com.pisces312.todogit.data.entity.Alarm.Companion.TYPE_DATE_TIME
+import com.pisces312.todogit.date.DateTimeUtils
+import com.pisces312.todogit.extensions.Context.openReminderSettings
+import com.pisces312.todogit.scheduling.NotificationSchedulerWork
+import com.pisces312.todogit.ui.TaskEditControlFragment
 import javax.inject.Inject
 
 @AndroidEntryPoint

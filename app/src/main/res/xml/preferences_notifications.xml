@@ -6,10 +6,6 @@
     android:key="@string/p_rmd_persistent" />
 
   <SwitchPreferenceCompat
-    android:defaultValue="true"
-    android:key="@string/p_wearable_notifications" />
-
-  <SwitchPreferenceCompat
     android:defaultValue="@bool/default_bundle_notifications"
     android:key="@string/p_bundle_notifications" />
 

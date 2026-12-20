@@ -2,8 +2,8 @@
 
 package com.todoroo.astrid.service
 
-import org.tasks.data.dao.UpgraderDao
-import org.tasks.preferences.Preferences
+import com.pisces312.todogit.data.dao.UpgraderDao
+import com.pisces312.todogit.preferences.Preferences
 import javax.inject.Inject
 
 class Upgrade_14_13 @Inject constructor(

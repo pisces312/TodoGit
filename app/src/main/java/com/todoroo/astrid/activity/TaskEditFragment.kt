@@ -17,22 +17,21 @@ import com.todoroo.astrid.activity.MainActivity.Companion.finishAffinity
 import com.todoroo.astrid.activity.MainActivity.Companion.removeTask
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
-import org.tasks.calendars.CalendarPicker
-import org.tasks.compose.edit.TaskEditScreen
-import org.tasks.repeats.BasicRecurrenceDialog
-import org.tasks.repeats.RepeatRuleToString
-import org.tasks.data.dao.UserActivityDao
-import org.tasks.dialogs.Linkify
-import org.tasks.extensions.hideKeyboard
-import org.tasks.markdown.MarkdownProvider
-import org.tasks.notifications.CancelReason
-import org.tasks.notifications.NotificationManager
-import org.tasks.play.PlayServices
-import org.tasks.preferences.Preferences
-import org.tasks.themes.TasksTheme
-import org.tasks.themes.Theme
-import org.tasks.ui.ChipProvider
-import org.tasks.ui.TaskEditViewModel
+import com.pisces312.todogit.calendars.CalendarPicker
+import com.pisces312.todogit.compose.edit.TaskEditScreen
+import com.pisces312.todogit.repeats.BasicRecurrenceDialog
+import com.pisces312.todogit.repeats.RepeatRuleToString
+import com.pisces312.todogit.data.dao.UserActivityDao
+import com.pisces312.todogit.dialogs.Linkify
+import com.pisces312.todogit.extensions.hideKeyboard
+import com.pisces312.todogit.markdown.MarkdownProvider
+import com.pisces312.todogit.notifications.CancelReason
+import com.pisces312.todogit.notifications.NotificationManager
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.themes.TasksTheme
+import com.pisces312.todogit.themes.Theme
+import com.pisces312.todogit.ui.ChipProvider
+import com.pisces312.todogit.ui.TaskEditViewModel
 import timber.log.Timber
 import java.util.Locale
 import javax.inject.Inject
@@ -45,7 +44,6 @@ class TaskEditFragment : Fragment() {
     @Inject lateinit var linkify: Linkify
     @Inject lateinit var locale: Locale
     @Inject lateinit var chipProvider: ChipProvider
-    @Inject lateinit var playServices: PlayServices
     @Inject lateinit var theme: Theme
     @Inject lateinit var repeatRuleToString: RepeatRuleToString
 
@@ -160,7 +158,6 @@ class TaskEditFragment : Fragment() {
         if (remove) {
             clearTask()
         }
-        activity?.let { playServices.requestReview(it) }
     }
 
     private fun discard() = lifecycleScope.launch {

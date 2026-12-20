@@ -13,15 +13,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import org.tasks.R
-import org.tasks.billing.Inventory
-import org.tasks.compose.components.TasksIcon
-import org.tasks.databinding.FilterAdapterRowBinding
-import org.tasks.extensions.formatNumber
-import org.tasks.filters.CaldavFilter
-import org.tasks.filters.Filter
-import org.tasks.filters.getIcon
-import org.tasks.themes.ColorProvider
+import com.pisces312.todogit.R
+import com.pisces312.todogit.billing.Inventory
+import com.pisces312.todogit.compose.components.TasksIcon
+import com.pisces312.todogit.databinding.FilterAdapterRowBinding
+import com.pisces312.todogit.extensions.formatNumber
+import com.pisces312.todogit.filters.CaldavFilter
+import com.pisces312.todogit.filters.Filter
+import com.pisces312.todogit.filters.getIcon
+import com.pisces312.todogit.themes.ColorProvider
 import java.util.Locale
 
 class FilterViewHolder internal constructor(

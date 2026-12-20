@@ -3,13 +3,13 @@ package com.todoroo.astrid.service
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.tasks.DatabaseTest
-import org.tasks.data.entity.CaldavAccount
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_CALDAV
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_ETEBASE
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_OPENTASKS
-import org.tasks.data.entity.CaldavAccount.Companion.TYPE_TASKS
-import org.tasks.data.entity.CaldavCalendar
+import com.pisces312.todogit.DatabaseTest
+import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_CALDAV
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_ETEBASE
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_OPENTASKS
+import com.pisces312.todogit.data.entity.CaldavAccount.Companion.TYPE_TASKS
+import com.pisces312.todogit.data.entity.CaldavCalendar
 
 class Upgrade_15_13_Test : DatabaseTest() {
     private val caldavDao = db.caldavDao()

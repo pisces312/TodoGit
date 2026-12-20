@@ -16,10 +16,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.tasks.TestUtilities.withTZ
-import org.tasks.data.entity.Task
-import org.tasks.injection.InjectingTestCase
-import org.tasks.time.DateTime
+import com.pisces312.todogit.TestUtilities.withTZ
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.injection.InjectingTestCase
+import com.pisces312.todogit.time.DateTime
 import timber.log.Timber
 import javax.inject.Inject
 
