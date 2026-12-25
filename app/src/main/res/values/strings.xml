@@ -359,6 +359,9 @@ File %1$s contained %2$s.\n\n
   <string name="sort_modified_group">Modified %s</string>
   <string name="sort_completion_group">Completion %s</string>
   <string name="local_lists">Local lists</string>
+  <string name="task_list_drawer_quick">Task lists</string>
+  <string name="task_list_drawer_full">Full sidebar</string>
+  <string name="task_list_drawer_close">Close sidebar</string>
   <string name="lists">Lists</string>
   <string name="reset_sort_order">Reset sort order</string>
   <string name="permission_read_tasks">Full access to TodoGit database</string>

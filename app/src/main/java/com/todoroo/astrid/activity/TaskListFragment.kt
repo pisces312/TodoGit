@@ -426,6 +426,10 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         onClickMenu = onClick
     }
 
+    fun canSwipeOpenDrawer(): Boolean =
+        inlineTitleEditState == null && !isActionModeActive &&
+            recyclerAdapter?.dragging != true && listViewModel.state.value.searchQuery == null
+
     @SuppressLint("PrivateResource")
     fun applyInsets(windowInsets: PaddingValues) {
         if (this::binding.isInitialized) {

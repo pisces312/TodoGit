@@ -69,6 +69,7 @@ open class DrawerViewModel(
         val menuQuery: String = "",
         val selectedFilter: Filter? = null,
         val sortMode: DrawerSortMode = DrawerSortMode.MANUAL,
+        val taskLists: ImmutableList<CaldavFilter> = persistentListOf(),
     )
 
     private val _state = MutableStateFlow(State())
@@ -101,12 +102,15 @@ open class DrawerViewModel(
                 if (sortMode != _state.value.sortMode) {
                     _state.update { it.copy(sortMode = sortMode) }
                 }
-                filterProvider
-                    .drawerItems(sortMode)
+                val drawerItems = filterProvider.drawerItems(sortMode)
                     .map { item -> item.toDrawerItem(selectedFilter) }
-                    .let { filters ->
-                        _state.update { it.copy(drawerItems = filters.toPersistentList()) }
-                    }
+                val taskLists = filterProvider.allLists(sortMode)
+                _state.update {
+                    it.copy(
+                        drawerItems = drawerItems.toPersistentList(),
+                        taskLists = taskLists.toPersistentList(),
+                    )
+                }
                 val query = _state.value.menuQuery
                 if (query.isNotBlank()) {
                     updateSearch(query, selectedFilter, sortMode)

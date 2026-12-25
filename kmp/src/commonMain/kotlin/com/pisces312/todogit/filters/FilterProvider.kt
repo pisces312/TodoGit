@@ -73,9 +73,9 @@ class FilterProvider(
     internal fun sortFilters(filters: List<Filter>, sortMode: DrawerSortMode): List<Filter> =
         filters.sortForDrawer(sortMode)
 
-    suspend fun allLists(): List<Filter> =
-        caldavFilters(showCreate = false, forceExpand = true)
-            .filterIsInstance<Filter>()
+    suspend fun allLists(sortMode: DrawerSortMode = DrawerSortMode.MANUAL): List<CaldavFilter> =
+        caldavFilters(showCreate = false, forceExpand = true, sortMode = sortMode)
+            .filterIsInstance<CaldavFilter>()
 
     suspend fun allFilters(): List<Filter> =
         getAllFilters(showCreate = false, hideUnused = false, forceExpand = true)

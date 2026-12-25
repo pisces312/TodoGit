@@ -348,6 +348,9 @@
     <string name="app_passwords_more_info">用第三方桌面和移动应用程序同步你的任务和日历。点击此处了解更多信息</string>
     <string name="app_password">应用密码</string>
     <string name="local_lists">本地清单</string>
+    <string name="task_list_drawer_quick">任务清单</string>
+    <string name="task_list_drawer_full">完整侧栏</string>
+    <string name="task_list_drawer_close">关闭侧栏</string>
     <string name="start_date">开始日期</string>
     <string name="filter_criteria_unstarted">尚未开始</string>
     <string name="no_start_date">无开始日期</string>
