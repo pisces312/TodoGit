@@ -1,6 +1,7 @@
 package com.todoroo.astrid.activity
 
 import android.content.Context
+import android.os.Parcelable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -25,6 +26,7 @@ import com.pisces312.todogit.data.entity.Task
 import com.pisces312.todogit.data.getOrCreateLocalAccount
 import com.pisces312.todogit.filters.Filter
 import com.pisces312.todogit.filters.SearchFilter
+import com.pisces312.todogit.filters.key
 import com.pisces312.todogit.preferences.DefaultFilterProvider
 import com.pisces312.todogit.preferences.TasksPreferences
 import com.pisces312.todogit.viewmodel.OnboardingRouting
@@ -49,6 +51,11 @@ class MainActivityViewModel @Inject constructor(
         val task: Task? = null,
     )
 
+    data class ListScrollState(
+        val recyclerState: Parcelable,
+        val coordinatorState: Parcelable?,
+    )
+
     private val _state = MutableStateFlow(
         State(
             filter = savedStateHandle.get<Filter>(OPEN_FILTER)
@@ -60,6 +67,10 @@ class MainActivityViewModel @Inject constructor(
         )
     )
     val state = _state.asStateFlow()
+
+    private val filterHistory = ArrayDeque<Filter>()
+    private val listScrollStates = mutableMapOf<String, ListScrollState>()
+    private var lastListFilter = _state.value.filter.takeUnless { it is SearchFilter }
 
     companion object {
         private const val EXTRA_TASK = "extra_task"
@@ -114,6 +125,38 @@ class MainActivityViewModel @Inject constructor(
         setFilter(defaultFilterProvider.getDefaultOpenFilter())
     }
 
+    fun openFilter(filter: Filter) {
+        lastListFilter?.takeIf { it.key() != filter.key() }?.let(filterHistory::addLast)
+        setFilter(filter)
+    }
+
+    fun openPreviousFilter(): Boolean {
+        val currentKey = _state.value.filter.key()
+        while (filterHistory.isNotEmpty()) {
+            val previous = filterHistory.removeLast()
+            if (previous.key() != currentKey) {
+                setFilter(previous)
+                return true
+            }
+        }
+        return false
+    }
+
+    fun forgetFilter(filter: Filter) {
+        val key = filter.key()
+        filterHistory.removeAll { it.key() == key }
+        listScrollStates.remove(key)
+    }
+
+    fun getListScrollState(filter: Filter): ListScrollState? =
+        if (filter is SearchFilter) null else listScrollStates[filter.key()]
+
+    fun saveListScrollState(filter: Filter, state: ListScrollState) {
+        if (filter !is SearchFilter) {
+            listScrollStates[filter.key()] = state
+        }
+    }
+
     fun setFilter(
         filter: Filter,
         task: Task? = null,
@@ -130,6 +173,7 @@ class MainActivityViewModel @Inject constructor(
         }
         drawerViewModel.setSelectedFilter(filter)
         if (filter !is SearchFilter) {
+            lastListFilter = filter
             defaultFilterProvider.setLastViewedFilter(filter)
         }
     }

@@ -226,24 +226,22 @@ class TaskListViewModel @Inject constructor(
         return false
     }
 
-    fun updateBannerState() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val banner = when {
-                preferences.warnNotificationsDisabled && !permissionChecker.hasNotificationPermission() ->
-                    Banner.NotificationsDisabled
-                preferences.warnAlarmsDisabled && !applicationContext.canScheduleExactAlarms() ->
-                    Banner.AlarmsDisabled
-                else -> null
-            }
-            if (banner != null && banner != _banner.value) {
-                firebase.logEvent(
-                    R.string.event_banner,
-                    R.string.param_type to banner.eventType,
-                    R.string.param_action to "shown",
-                )
-            }
-            _banner.value = banner
+    suspend fun updateBannerState() = withContext(Dispatchers.IO) {
+        val banner = when {
+            preferences.warnNotificationsDisabled && !permissionChecker.hasNotificationPermission() ->
+                Banner.NotificationsDisabled
+            preferences.warnAlarmsDisabled && !applicationContext.canScheduleExactAlarms() ->
+                Banner.AlarmsDisabled
+            else -> null
         }
+        if (banner != null && banner != _banner.value) {
+            firebase.logEvent(
+                R.string.event_banner,
+                R.string.param_type to banner.eventType,
+                R.string.param_action to "shown",
+            )
+        }
+        _banner.value = banner
     }
 
     fun dismissBanner(tookAction: Boolean = false) {

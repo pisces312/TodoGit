@@ -15,6 +15,7 @@ import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.Parcelable
 import android.speech.RecognizerIntent
+import android.util.SparseArray
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.Menu
@@ -269,6 +270,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
             val data = result.data ?: return@registerForActivityResult
             when (data.action) {
                 ACTION_DELETED -> lifecycleScope.launch {
+                    mainViewModel.forgetFilter(filter)
                     mainViewModel.setFilter(MyTasksFilter.create())
                 }
                 ACTION_RELOAD ->
@@ -302,6 +304,18 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                 startActionMode()
             }
             recyclerViewState = savedInstanceState.getParcelable(EXTRA_RECYCLER_STATE)
+        }
+        if (recyclerViewState == null) {
+            mainViewModel.getListScrollState(filter)?.let { state ->
+                recyclerViewState = state.recyclerState
+                state.coordinatorState?.let {
+                    // The app bar's scroll offset also affects the rows' screen position.
+                    val coordinator = binding.taskListCoordinator
+                    coordinator.restoreHierarchyState(
+                        SparseArray<Parcelable>(1).apply { put(coordinator.id, it) }
+                    )
+                }
+            }
         }
     }
 
@@ -397,8 +411,12 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                     }
                     Timber.d("Filtro resettato")
                 } else {
-                    isEnabled = false // Disabilita il callback per consentire il comportamento predefinito
-                    requireActivity().onBackPressedDispatcher.onBackPressed()
+                    isEnabled = false
+                    try {
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                    } finally {
+                        isEnabled = true
+                    }
                 }
             }
         })
@@ -535,11 +553,15 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 viewHolderFactory.dateFormatter = DateFormatter.create(requireContext().is24HourFormat)
                 listViewModel.updateBannerState()
+                if (recyclerView.adapter == null) {
+                    bannerAdapter.showBanner = listViewModel.banner.value != null
+                }
                 launch {
                     listViewModel.banner.collect { banner ->
-                        val wasAtTop = !recyclerView.canScrollVertically(-1)
+                        val revealBanner = banner != null && !bannerAdapter.showBanner &&
+                            recyclerView.childCount > 0 && !recyclerView.canScrollVertically(-1)
                         bannerAdapter.showBanner = banner != null
-                        if (banner != null && wasAtTop) {
+                        if (revealBanner) {
                             recyclerView.scrollToPosition(0)
                         }
                     }
@@ -562,6 +584,10 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                         } else {
                             swipeRefreshLayout.visibility = View.VISIBLE
                             emptyRefreshLayout.visibility = View.GONE
+                            recyclerViewState?.let { state ->
+                                recyclerView.layoutManager?.onRestoreInstanceState(state)
+                                recyclerViewState = null
+                            }
                         }
                         swipeRefreshLayout.isRefreshing = it.syncOngoing
                         emptyRefreshLayout.isRefreshing = it.syncOngoing
@@ -992,10 +1018,6 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         listViewModel.invalidate()
         localBroadcastManager.registerTaskCompletedReceiver(repeatConfirmationReceiver)
         recyclerAdapter?.let { it.notifyItemRangeChanged(0, it.itemCount) }
-        recyclerViewState?.let { state ->
-            binding.bodyStandard.recyclerView.layoutManager?.onRestoreInstanceState(state)
-            recyclerViewState = null
-        }
     }
 
     private fun makeSnackbar(@StringRes res: Int, vararg args: Any?): Snackbar? {
@@ -1023,7 +1045,19 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
             commitInlineTitleEdit()
         }
         super.onPause()
-        recyclerViewState = binding.bodyStandard.recyclerView.layoutManager?.onSaveInstanceState()
+        val layoutManager = binding.bodyStandard.recyclerView.layoutManager
+        if (recyclerViewState == null && layoutManager != null && layoutManager.childCount > 0) {
+            recyclerViewState = layoutManager.onSaveInstanceState()
+            recyclerViewState?.let { state ->
+                val coordinator = binding.taskListCoordinator
+                val hierarchyState = SparseArray<Parcelable>()
+                coordinator.saveHierarchyState(hierarchyState)
+                mainViewModel.saveListScrollState(
+                    filter,
+                    MainActivityViewModel.ListScrollState(state, hierarchyState[coordinator.id]),
+                )
+            }
+        }
         localBroadcastManager.unregisterReceiver(repeatConfirmationReceiver)
     }
 
@@ -1494,7 +1528,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     override fun onClick(filter: Filter) {
         if (!isActionModeActive) {
             commitInlineTitleEdit {
-                mainViewModel.setFilter(filter)
+                mainViewModel.openFilter(filter)
             }
         }
     }

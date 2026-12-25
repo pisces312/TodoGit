@@ -119,7 +119,7 @@ fun HomeScreen(
             if (result.resultCode == RESULT_OK) {
                 result.data
                     ?.let { getParcelableExtra(it, OPEN_FILTER, Filter::class.java) }
-                    ?.let { viewModel.setFilter(it) }
+                    ?.let { viewModel.openFilter(it) }
             }
         }
 
@@ -223,7 +223,7 @@ fun HomeScreen(
                             onClick = {
                                 when (it) {
                                     is DrawerItem.Filter -> {
-                                        viewModel.setFilter(it.filter)
+                                        viewModel.openFilter(it.filter)
                                         scope.launch {
                                             drawerState.close()
                                             keyboard?.hide()

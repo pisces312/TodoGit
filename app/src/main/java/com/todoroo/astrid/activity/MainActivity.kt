@@ -505,11 +505,13 @@ class MainActivity : AppCompatActivity() {
                             navigator.scaffoldValue[ListDetailPaneScaffoldRole.Detail] == PaneAdaptedValue.Expanded
                         BackHandler(enabled = state.task == null) {
                             Timber.d("onBackPressed")
-                            if (isDetailVisible && navigator.canNavigateBack()) {
+                            if (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) {
+                                scope.launch { drawerState.close() }
+                            } else if (isDetailVisible && navigator.canNavigateBack()) {
                                 scope.launch {
                                     navigator.navigateBack()
                                 }
-                            } else {
+                            } else if (!viewModel.openPreviousFilter()) {
                                 finish()
                                 if (!preferences.getBoolean(R.string.p_open_last_viewed_list, true)) {
                                     runBlocking {
