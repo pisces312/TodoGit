@@ -73,8 +73,6 @@ internal class PhoneTaskDrawerState {
         private set
     var side by mutableStateOf(DrawerSide.Left)
         private set
-    var returnToQuickLists by mutableStateOf(false)
-        private set
 
     fun showQuickLists(from: DrawerSide) {
         side = from
@@ -83,22 +81,13 @@ internal class PhoneTaskDrawerState {
 
     fun showFull(from: DrawerSide = side) {
         side = from
-        returnToQuickLists = stage == Stage.QuickLists
         stage = Stage.Full
     }
 
-    fun back() {
-        if (returnToQuickLists) {
-            stage = Stage.QuickLists
-            returnToQuickLists = false
-        } else {
-            close()
-        }
-    }
+    fun back() = close()
 
     fun close() {
         stage = Stage.Closed
-        returnToQuickLists = false
     }
 }
 
@@ -138,7 +127,9 @@ internal fun PhoneTaskDrawer(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().clipToBounds()) {
         val quickWidth = maxWidth / 2
-        val showQuickPanel = quickOpen || state.returnToQuickLists
+        // Keep the quick panel mounted behind the full drawer so Back from full
+        // slides both layers out together instead of animating a mid-transition swap.
+        val showQuickPanel = quickOpen || fullOpen
         val panelSide = preview ?: if (!closed) state.side else visibleSide
         val quickVisibleWidth by animateDpAsState(
             targetValue = when {
