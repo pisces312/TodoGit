@@ -350,6 +350,7 @@
     <string name="local_lists">本地清单</string>
     <string name="task_list_drawer_quick">任务清单</string>
     <string name="task_list_drawer_full">完整侧栏</string>
+    <string name="task_list_drawer_manage">管理任务清单</string>
     <string name="task_list_drawer_close">关闭侧栏</string>
     <string name="start_date">开始日期</string>
     <string name="filter_criteria_unstarted">尚未开始</string>

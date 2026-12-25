@@ -216,7 +216,7 @@ internal fun PhoneTaskDrawer(
                                 canStart = { true },
                                 allowOutward = true,
                                 onSwipe = { _, distance ->
-                                    if (distance > 0f) state.showFull() else state.close()
+                                    if (distance < 0f) state.close()
                                 },
                             )
                         } else Modifier
@@ -310,7 +310,7 @@ private fun QuickListsPanel(
                 enabled = interactive,
                 onClick = onExpand,
             ) {
-                Text(stringResource(R.string.task_list_drawer_full))
+                Text(stringResource(R.string.task_list_drawer_manage))
             }
         }
     }
