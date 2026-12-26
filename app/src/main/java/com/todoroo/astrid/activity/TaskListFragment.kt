@@ -9,6 +9,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity.RESULT_OK
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -23,6 +25,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LAYOUT_DIRECTION_LTR
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -104,10 +107,11 @@ import com.pisces312.todogit.activities.TagSettingsActivity
 import com.pisces312.todogit.analytics.Firebase
 import com.pisces312.todogit.backup.GitConflictsActivity
 import com.pisces312.todogit.backup.GitSyncEvents
+import com.pisces312.todogit.backup.GitSyncLogCollector
+import com.pisces312.todogit.backup.GitSyncManager
 import com.pisces312.todogit.backup.GitSyncProgress
 import com.pisces312.todogit.backup.GitSyncResult
 import com.pisces312.todogit.backup.GitSyncStep
-import com.pisces312.todogit.backup.StepStatus
 import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity
 import com.pisces312.todogit.caldav.LocalListSettingsActivity
 import com.pisces312.todogit.compose.AlarmsDisabledBanner
@@ -221,6 +225,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     @Inject lateinit var markdown: MarkdownProvider
     @Inject lateinit var theme: Theme
     @Inject lateinit var gitSyncEvents: GitSyncEvents
+    @Inject lateinit var gitSyncManager: GitSyncManager
 
     private val listViewModel: TaskListViewModel by viewModels()
     private val mainViewModel: MainActivityViewModel by activityViewModels()
@@ -241,6 +246,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     private var syncStepsExpanded = false
     private var syncProgressHideJob: Job? = null
     private var lastSyncProgress: GitSyncProgress? = null
+    private var cachedSyncLogs: String = ""
     private var windowInsets: PaddingValues? = null
     private var recyclerViewState: Parcelable? = null
     private var hasWritableList = true
@@ -304,6 +310,12 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
 
     override fun onRefresh() {
         syncAdapters.sync(SyncSource.USER_INITIATED)
+        // Replace the pull-to-refresh spinner with the bottom progress bar
+        binding.bodyStandard.swipeLayout.isRefreshing = false
+        binding.bodyEmpty.swipeLayoutEmpty.isRefreshing = false
+        if (gitSyncManager.isEnabled) {
+            gitSyncManager.notifySyncQueued()
+        }
     }
 
     override fun onViewStateRestored(savedInstanceState: Bundle?) {
@@ -596,6 +608,14 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                     }
                 }
                 launch {
+                    GitSyncLogCollector.logsFlow.collect { entries ->
+                        cachedSyncLogs = entries.joinToString("\n") { it.format() }
+                        if (syncStepsExpanded && lastSyncProgress != null) {
+                            renderSyncLogs()
+                        }
+                    }
+                }
+                launch {
                     gitSyncEvents.lastResult.collect { result ->
                         result ?: return@collect
                         gitSyncEvents.consume()
@@ -632,8 +652,9 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                                 recyclerViewState = null
                             }
                         }
-                        swipeRefreshLayout.isRefreshing = it.syncOngoing
-                        emptyRefreshLayout.isRefreshing = it.syncOngoing
+                        val showSpinner = it.syncOngoing && !gitSyncManager.isEnabled
+                        swipeRefreshLayout.isRefreshing = showSpinner
+                        emptyRefreshLayout.isRefreshing = showSpinner
                         reportFullyDrawn()
                     }
                 }
@@ -641,9 +662,15 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         }
         setupRefresh(swipeRefreshLayout)
         setupRefresh(emptyRefreshLayout)
-        binding.syncProgressContainer.setOnClickListener {
+        binding.syncProgressHeader.setOnClickListener {
             syncStepsExpanded = !syncStepsExpanded
             renderSyncProgress(lastSyncProgress)
+        }
+        binding.syncLogCopy.setOnClickListener {
+            copySyncLogsToClipboard()
+        }
+        binding.syncLogShare.setOnClickListener {
+            shareSyncLogs()
         }
         binding.toolbar.title = filter.title
         binding.toolbar.setTitleTextAppearance(requireContext(), com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall)
@@ -1061,54 +1088,77 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         syncProgressHideJob?.cancel()
 
         val bar = binding.syncProgressBar
-        bar.max = progress.steps.size
-        bar.setProgress(progress.completedCount, true)
+        bar.max = progress.steps.size.coerceAtLeast(1)
+        bar.setProgress(progress.completedCount, progress.completedCount >= bar.progress)
 
         val failed = progress.failedStep
+        val running = progress.runningStep
         binding.syncProgressSummary.text = when {
             failed != null -> failed.detail ?: stepLabel(failed.step)
             progress.finished -> getString(R.string.git_sync_progress_done)
-            progress.runningStep != null -> stepLabel(progress.runningStep!!.step)
-            else -> ""
+            running != null -> {
+                val index = progress.steps.indexOf(running) + 1
+                getString(
+                    R.string.git_sync_progress_step_summary,
+                    stepLabel(running.step),
+                    index,
+                    progress.steps.size,
+                )
+            }
+            else -> getString(R.string.git_sync_preparing)
+        }
+        if (failed != null) {
+            binding.syncProgressSummary.setTextColor(
+                MaterialColors.getColor(requireContext(), com.google.android.material.R.attr.colorError, 0)
+            )
+        } else {
+            binding.syncProgressSummary.setTextColor(
+                MaterialColors.getColor(requireContext(), android.R.attr.textColorPrimary, 0)
+            )
         }
 
         binding.syncProgressToggle.rotation = if (syncStepsExpanded) 180f else 0f
-
-        val stepsView = binding.syncStepsContainer
-        stepsView.isVisible = syncStepsExpanded
+        binding.syncLogPanel.isVisible = syncStepsExpanded
         if (syncStepsExpanded) {
-            stepsView.removeAllViews()
-            val errorColor = MaterialColors.getColor(requireContext(),
-                com.google.android.material.R.attr.colorError, 0)
-            val defaultColor = MaterialColors.getColor(requireContext(),
-                com.google.android.material.R.attr.colorOnSurfaceVariant, 0)
-            progress.steps.forEach { state ->
-                stepsView.addView(android.widget.TextView(requireContext()).apply {
-                    textSize = 12f
-                    setPadding(0, 4, 0, 4)
-                    text = buildString {
-                        append(when (state.status) {
-                            StepStatus.SUCCESS -> "✓ "
-                            StepStatus.RUNNING -> "… "
-                            StepStatus.FAILED -> "✗ "
-                            StepStatus.SKIPPED -> "– "
-                            StepStatus.PENDING -> "○ "
-                        })
-                        append(stepLabel(state.step))
-                        state.detail?.let { append(" · ").append(it) }
-                    }
-                    setTextColor(
-                        if (state.status == StepStatus.FAILED) errorColor else defaultColor
-                    )
-                })
-            }
+            cachedSyncLogs = GitSyncLogCollector.getFormattedLogs()
+            renderSyncLogs()
         }
 
         if (progress.finished && !syncStepsExpanded) {
             syncProgressHideJob = lifecycleScope.launch {
-                delay(6000)
+                delay(8000)
                 gitSyncEvents.clearProgress()
             }
+        }
+    }
+
+    private fun renderSyncLogs() {
+        binding.syncLogText.text = cachedSyncLogs.ifBlank {
+            getString(R.string.git_sync_logs_empty)
+        }
+        binding.syncLogScroll.post {
+            if (syncStepsExpanded) {
+                binding.syncLogScroll.fullScroll(View.FOCUS_DOWN)
+            }
+        }
+    }
+
+    private fun copySyncLogsToClipboard() {
+        val text = GitSyncLogCollector.getFormattedLogs()
+        val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("git-sync-logs", text))
+        Toast.makeText(requireContext(), R.string.git_sync_logs_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareSyncLogs() {
+        val text = GitSyncLogCollector.getFormattedLogs()
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "TodoGit Git sync logs")
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        runCatching {
+            startActivity(Intent.createChooser(sendIntent, getString(R.string.git_sync_share_logs)))
         }
     }
 

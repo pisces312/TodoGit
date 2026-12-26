@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE
 import androidx.work.ExistingWorkPolicy.REPLACE
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
@@ -76,14 +77,17 @@ class WorkManagerImpl(
 
     override suspend fun sync(source: SyncSource) {
         if (!gitSyncManager.get().isEnabled) {
+            Timber.tag("GitSyncWorker").i("Sync skipped: git sync is disabled (source=$source)")
             return
         }
         enqueue(
             workManager.beginUniqueWork(
                 TAG_SYNC,
-                REPLACE,
+                // Queue a follow-up run instead of cancelling an in-flight push mid-write
+                APPEND_OR_REPLACE,
                 OneTimeWorkRequest.Builder(GitSyncWorker::class.java)
                     .setInputData(GitSyncWorker.EXTRA_SOURCE to source.name)
+                    .setConstraints(networkConstraints)
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     .build()
             )

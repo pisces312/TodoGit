@@ -1,11 +1,14 @@
 package com.pisces312.todogit.backup
 
 import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import timber.log.Timber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * Collects Git sync related logs from Timber for display in the UI.
@@ -13,9 +16,11 @@ import java.util.concurrent.ConcurrentLinkedQueue
  */
 object GitSyncLogCollector {
 
-    private const val MAX_LOGS = 200
+    private const val MAX_LOGS = 500
 
-    private val logs = ConcurrentLinkedQueue<LogEntry>()
+    private val _logsFlow = MutableStateFlow<List<LogEntry>>(emptyList())
+    val logsFlow: StateFlow<List<LogEntry>> = _logsFlow.asStateFlow()
+
     private val dateFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
 
     data class LogEntry(
@@ -75,18 +80,15 @@ object GitSyncLogCollector {
     }
 
     private fun addEntry(entry: LogEntry) {
-        logs.offer(entry)
-        while (logs.size > MAX_LOGS) {
-            logs.poll()
-        }
+        _logsFlow.update { current -> (current + entry).takeLast(MAX_LOGS) }
     }
 
-    fun getLogs(): List<LogEntry> = logs.toList()
+    fun getLogs(): List<LogEntry> = _logsFlow.value
 
-    fun getFormattedLogs(): String = logs.joinToString("\n") { it.format() }
+    fun getFormattedLogs(): String = _logsFlow.value.joinToString("\n") { it.format() }
 
     fun clear() {
-        logs.clear()
+        _logsFlow.value = emptyList()
     }
 
     /**

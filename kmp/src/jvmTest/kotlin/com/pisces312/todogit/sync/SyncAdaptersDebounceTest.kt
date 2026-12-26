@@ -45,7 +45,7 @@ class SyncAdaptersDebounceTest {
         db.close()
     }
 
-    private fun syncAdapters() = SyncAdapters(
+    private fun syncAdapters(gitSyncEnabled: Boolean = false) = SyncAdapters(
         backgroundWork = backgroundWork,
         caldavDao = caldavDao,
         dirtyDao = dirtyDao,
@@ -54,7 +54,30 @@ class SyncAdaptersDebounceTest {
         refreshBroadcaster = mock(),
         coroutineContext = Dispatchers.Default,
         debounceMs = DEBOUNCE,
+        gitSyncEnabled = { gitSyncEnabled },
     )
+
+    @Test
+    fun userInitiatedSyncsWhenOnlyGitSyncEnabledWithoutAccounts() = runBlocking {
+        val adapters = syncAdapters(gitSyncEnabled = true)
+        quiet()
+
+        adapters.sync(SyncSource.USER_INITIATED)
+        awaitSync()
+
+        assertEquals(listOf(SyncSource.USER_INITIATED), synced)
+    }
+
+    @Test
+    fun userInitiatedDoesNotSyncWhenNoSyncBackendEnabled() = runBlocking {
+        val adapters = syncAdapters(gitSyncEnabled = false)
+        quiet()
+
+        adapters.sync(SyncSource.USER_INITIATED)
+        quiet()
+
+        assertEquals(emptyList<SyncSource>(), synced)
+    }
 
     @Test
     fun burstOfDirtyTasksSyncsOnce() = runBlocking {

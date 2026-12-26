@@ -43,6 +43,7 @@ class SyncAdapters(
     private val refreshBroadcaster: RefreshBroadcaster,
     coroutineContext: CoroutineContext,
     private val debounceMs: Long = SYNC_DEBOUNCE_MS,
+    private val gitSyncEnabled: () -> Boolean = { false },
 ) {
     private val scope = CoroutineScope(coroutineContext + SupervisorJob())
 
@@ -151,6 +152,7 @@ class SyncAdapters(
     private suspend fun presence(): AccountPresence = accountPresence.filterNotNull().first()
 
     private suspend fun isSyncEnabled(): Boolean {
+        if (gitSyncEnabled()) return true
         val presence = presence()
         return presence.syncable || presence.openTasks || openTaskListsActive()
     }

@@ -37,67 +37,9 @@
     android:orientation="vertical"
     app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior">
 
-    <!-- Git sync progress: bar + summary, tap header to expand per-step results -->
-    <LinearLayout
-      android:id="@+id/syncProgressContainer"
-      android:layout_width="match_parent"
-      android:layout_height="wrap_content"
-      android:orientation="vertical"
-      android:background="?attr/selectableItemBackground"
-      android:paddingHorizontal="16dp"
-      android:paddingVertical="8dp"
-      android:visibility="gone"
-      tools:visibility="visible">
-
-      <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ProgressBar
-            android:id="@+id/syncProgressBar"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
-
-        <TextView
-            android:id="@+id/syncProgressSummary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:maxWidth="200dp"
-            android:singleLine="true"
-            android:ellipsize="end"
-            android:textSize="12sp"
-            tools:text="Pushing to remote…" />
-
-        <ImageView
-            android:id="@+id/syncProgressToggle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:contentDescription="@string/git_sync_expand"
-            android:padding="4dp"
-            android:src="@drawable/ic_keyboard_arrow_down_black_24dp"
-            android:tint="?attr/colorControlNormal" />
-      </LinearLayout>
-
-      <LinearLayout
-          android:id="@+id/syncStepsContainer"
-          android:layout_width="match_parent"
-          android:layout_height="wrap_content"
-          android:layout_marginTop="4dp"
-          android:orientation="vertical"
-          android:visibility="gone"
-          tools:visibility="visible" />
-    </LinearLayout>
-
     <LinearLayout
       android:layout_width="match_parent"
-      android:layout_height="0dp"
-      android:layout_weight="1"
+      android:layout_height="match_parent"
       android:orientation="horizontal">
 
       <FrameLayout
@@ -127,6 +69,129 @@
       android:layout_height="56dp"
       android:layout_gravity="bottom"
       android:visibility="visible" />
+
+  <!-- Git sync bottom progress bar (replaces the pull-to-refresh spinner); tap header to expand full logs -->
+  <LinearLayout
+      android:id="@+id/syncProgressContainer"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_gravity="bottom"
+      android:background="?attr/background"
+      android:elevation="8dp"
+      android:orientation="vertical"
+      android:visibility="gone"
+      app:layout_anchor="@id/bottomAppBar"
+      app:layout_anchorGravity="top"
+      tools:visibility="visible">
+
+    <ProgressBar
+        android:id="@+id/syncProgressBar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:maxHeight="4dp"
+        android:minHeight="4dp" />
+
+    <LinearLayout
+        android:id="@+id/syncProgressHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
+
+      <TextView
+          android:id="@+id/syncProgressSummary"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:ellipsize="end"
+          android:singleLine="true"
+          android:textSize="13sp"
+          tools:text="Pushing to remote… (4/5)" />
+
+      <ImageView
+          android:id="@+id/syncProgressToggle"
+          android:layout_width="24dp"
+          android:layout_height="24dp"
+          android:layout_marginStart="8dp"
+          android:contentDescription="@string/git_sync_expand"
+          android:src="@drawable/ic_keyboard_arrow_down_black_24dp"
+          android:tint="?attr/colorControlNormal" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/syncLogPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingHorizontal="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:padding="8dp"
+            android:text="@string/git_sync_logs_label"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/syncLogCopy"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="8dp"
+            android:text="@string/git_sync_copy_logs"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/syncLogShare"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="8dp"
+            android:text="@string/git_sync_share_logs"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="12sp" />
+      </LinearLayout>
+
+      <ScrollView
+          android:id="@+id/syncLogScroll"
+          android:layout_width="match_parent"
+          android:layout_height="240dp"
+          android:fillViewport="true">
+
+        <TextView
+            android:id="@+id/syncLogText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="2dp"
+            android:padding="12dp"
+            android:textIsSelectable="true"
+            android:typeface="monospace"
+            android:textSize="11sp"
+            tools:text="10:00:00.000 [INFO] GitSyncManager: Sync started" />
+      </ScrollView>
+    </LinearLayout>
+  </LinearLayout>
 
   <com.google.android.material.bottomappbar.BottomAppBar
       android:id="@+id/bottomAppBar"

@@ -8,7 +8,11 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import com.pisces312.todogit.backup.GitSyncEvents
 import com.pisces312.todogit.backup.GitSyncManager
+import com.pisces312.todogit.backup.GitSyncProgress
 import com.pisces312.todogit.backup.GitSyncResult
+import com.pisces312.todogit.backup.GitSyncStep
+import com.pisces312.todogit.backup.GitSyncStepState
+import com.pisces312.todogit.backup.StepStatus
 import com.pisces312.todogit.broadcast.RefreshBroadcaster
 import com.pisces312.todogit.preferences.TasksPreferences
 import com.pisces312.todogit.sync.SyncSource
@@ -56,6 +60,18 @@ class GitSyncWorker @AssistedInject constructor(
             }
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Git sync crashed")
+            gitSyncEvents.reportProgress(
+                GitSyncProgress(
+                    steps = listOf(
+                        GitSyncStepState(
+                            GitSyncStep.PULLING,
+                            StepStatus.FAILED,
+                            e.localizedMessage ?: "Unknown error",
+                        )
+                    ),
+                    finished = true,
+                )
+            )
             if (reportResult) {
                 gitSyncEvents.report(GitSyncResult.Error(e.localizedMessage ?: "Unknown error", e))
             }

@@ -490,6 +490,12 @@ File %1$s contained %2$s.\n\n
   <string name="git_conflicts_hide">Hide contents</string>
   <string name="git_conflicts_review">Review</string>
   <string name="git_sync_progress_done">Sync finished</string>
-  <string name="git_sync_expand">Show sync details</string>
+  <string name="git_sync_expand">Show sync logs</string>
+  <string name="git_sync_preparing">Preparing sync…</string>
+  <string name="git_sync_progress_step_summary">%1$s (%2$d/%3$d)</string>
+  <string name="git_sync_logs_label">Sync logs</string>
+  <string name="git_sync_copy_logs">Copy logs</string>
+  <string name="git_sync_share_logs">Share logs</string>
+  <string name="git_sync_logs_copied">Logs copied to clipboard</string>
   <string name="git_sync_collapse">Hide sync details</string>
 </resources>

@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.eclipse.jgit.api.CreateBranchCommand
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.api.MergeResult
 import org.eclipse.jgit.api.ResetCommand
@@ -11,7 +12,9 @@ import org.eclipse.jgit.api.errors.TransportException
 import org.eclipse.jgit.dircache.DirCacheEntry
 import org.eclipse.jgit.lib.Ref
 import org.eclipse.jgit.merge.MergeStrategy
+import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.transport.RefSpec
+import org.eclipse.jgit.transport.RemoteRefUpdate
 import com.pisces312.todogit.R
 import com.pisces312.todogit.preferences.Preferences
 import timber.log.Timber
@@ -80,45 +83,66 @@ class GitSyncManager @Inject constructor(
             }
         }
 
-        // Clone the repository
+        // Clone the repository; if the configured branch does not exist on the remote yet,
+        // fall back to cloning the remote's default branch and let checkoutBranch create the target.
         onStep(GitSyncStep.CLONING)
+        val branchName = getBranchName()
         try {
-            val git = Git.cloneRepository()
-                .setURI(repoUrl)
-                .setDirectory(repoDir)
-                .setBranch(getBranchName())
-                .setTransportConfigCallback(GitTransportCallback(sshKeyManager.keyPath))
-                .call()
-            git.close()
-            tag().i("Cloned repository from $repoUrl")
+            cloneInto(repoUrl, branchName)
+            tag().i("Cloned repository from $repoUrl (branch=$branchName)")
             GitSyncResult.Success(0)
-        } catch (e: TransportException) {
-            tag().e(e, "Transport error during clone")
-            // Clean up failed clone
-            repoDir.deleteRecursively()
-            GitSyncResult.Error("Clone failed: ${e.localizedMessage}", e)
         } catch (e: Exception) {
-            tag().e(e, "Failed to clone repository")
+            tag().w("Clone of branch '$branchName' failed (${e.localizedMessage}), retrying remote default branch")
             repoDir.deleteRecursively()
-            GitSyncResult.Error("Clone failed: ${e.localizedMessage}", e)
+            try {
+                cloneInto(repoUrl, branch = null)
+                tag().i("Cloned remote default branch from $repoUrl; target branch $branchName will be created from HEAD")
+                GitSyncResult.Success(0)
+            } catch (e2: Exception) {
+                tag().e(e2, "Clone failed")
+                repoDir.deleteRecursively()
+                GitSyncResult.Error("Clone failed: ${e2.localizedMessage ?: e2.message}", e2)
+            }
+        }
+    }
+
+    private fun cloneInto(repoUrl: String, branch: String?) {
+        val cmd = Git.cloneRepository()
+            .setURI(repoUrl)
+            .setDirectory(repoDir)
+            .setTransportConfigCallback(GitTransportCallback(sshKeyManager.keyPath))
+        if (branch != null) cmd.setBranch(branch)
+        cmd.call().close()
+    }
+
+    /** Publish an immediate "queued" progress snapshot when the user pulls to refresh. */
+    fun notifySyncQueued() {
+        GitSyncLogCollector.clear()
+        tag().i("Sync requested, waiting for worker to start…")
+        val plan = buildList {
+            if (!isRepoInitialized) add(GitSyncStep.CLONING)
+            add(GitSyncStep.PULLING)
+            add(GitSyncStep.EXPORTING)
+            add(GitSyncStep.COMMITTING)
+            add(GitSyncStep.PUSHING)
+        }
+        synchronized(progressLock) {
+            stepStates.clear()
+            stepStates.addAll(plan.map { GitSyncStepState(it, StepStatus.PENDING) })
+            currentStepIndex = -1
+            reportProgressLocked(finished = false)
         }
     }
 
     /**
-     * Perform the full sync: (clone) → pull → export → add → commit → push.
-     * Step-by-step progress is reported to [GitSyncEvents] for the UI.
+     * Perform the full sync: (clone) → checkout → merge pull → export → add → commit → push.
+     * Step-by-step progress is reported to [GitSyncEvents] for the UI, and every step
+     * verifies its real outcome (in particular push ref statuses, which JGit does not throw on).
      */
     suspend fun syncToGit(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult = withContext(Dispatchers.IO) {
         legacyOnStep = onStep
-        // Pre-flight checks
         val repoUrl = getRepoUrl()
-        if (repoUrl.isBlank()) {
-            return@withContext GitSyncResult.Error("Git repository URL not configured")
-        }
-        if (!sshKeyManager.hasKey) {
-            return@withContext GitSyncResult.Error("SSH key not configured")
-        }
-
+        tag().i("=== Git sync started (repo=${maskUrl(repoUrl)}, branch=${getBranchName()}) ===")
         beginProgress(buildList {
             if (!isRepoInitialized) add(GitSyncStep.CLONING)
             add(GitSyncStep.PULLING)
@@ -127,120 +151,198 @@ class GitSyncManager @Inject constructor(
             add(GitSyncStep.PUSHING)
         })
 
-        // Ensure repo is initialized
+        if (repoUrl.isBlank()) {
+            val msg = "Git repository URL not configured"
+            tag().e("Sync aborted: $msg")
+            stepFail(msg)
+            return@withContext GitSyncResult.Error(msg)
+        }
+        if (!sshKeyManager.hasKey) {
+            val msg = "SSH key not configured"
+            tag().e("Sync aborted: $msg")
+            stepFail(msg)
+            return@withContext GitSyncResult.Error(msg)
+        }
+        if (conflictStore.hasConflicts) {
+            val count = conflictStore.conflicts.size
+            val msg = context.getString(R.string.git_sync_conflicts, count)
+            tag().w("Sync paused: $count unresolved conflicts pending; resolve or abort them first")
+            stepFail(msg)
+            return@withContext GitSyncResult.Conflicts(count)
+        }
+
         if (!isRepoInitialized) {
-            tag().i("Repo not initialized, will clone")
+            tag().i("Repo not initialized, cloning")
             stepBegin(GitSyncStep.CLONING)
             val initResult = initOrCloneRepo {}
             if (initResult is GitSyncResult.Error) {
                 stepFail(initResult.message)
                 return@withContext initResult
             }
-            stepSuccess()
+            stepSuccess("cloned")
         }
 
         try {
-            val git = Git.open(repoDir)
+            val (hasChanges, exportedCount) = Git.open(repoDir).use { git ->
+                val branchName = getBranchName()
 
-            // Checkout the target branch
-            val branchName = getBranchName()
-            tag().i("Checking out branch $branchName")
-            checkoutBranch(git)
+                // 1. Checkout + merge pull
+                stepBegin(GitSyncStep.PULLING)
+                tag().i("Checking out branch $branchName")
+                checkoutBranch(git)
+                val prePullHead = git.repository.resolve("HEAD")?.abbreviate(7)?.name() ?: "unborn"
+                tag().i("Local HEAD before merge: $prePullHead")
 
-            // Pull remote changes first to avoid conflicts
-            stepBegin(GitSyncStep.PULLING)
-            tag().i("Starting pull from remote ($branchName)")
-            when (val outcome = mergeRemote(git)) {
-                is MergeOutcome.Conflicting -> {
-                    git.close()
-                    conflictStore.save(outcome.preMergeHead, outcome.conflicts)
-                    tag().w("Merge produced ${outcome.conflicts.size} conflicts, sync paused")
-                    stepFail(context.getString(R.string.git_sync_conflicts, outcome.conflicts.size))
-                    return@withContext GitSyncResult.Conflicts(outcome.conflicts.size)
-                }
-                else -> {
-                    tag().i("Pull complete ($outcome)")
-                    stepSuccess()
-                }
-            }
-
-            // Export JSON to repo working directory
-            stepBegin(GitSyncStep.EXPORTING)
-            val taskCount = gitJsonExporter.exportTo(repoDir)
-            tag().i("Exported ${taskCount} tasks to ${repoDir.absolutePath}")
-            stepSuccess("$taskCount")
-
-            // git add .
-            tag().i("Running git add")
-            git.add()
-                .addFilepattern(".")
-                .setRenormalize(false)
-                .call()
-            // Also stage deletions
-            git.add()
-                .setUpdate(true)
-                .addFilepattern(".")
-                .setRenormalize(false)
-                .call()
-            tag().i("git add complete")
-
-            // Check if there are changes to commit
-            val status = git.status().call()
-            val hasChanges = status.hasUncommittedChanges()
-            tag().i("Status: hasUncommittedChanges=$hasChanges")
-
-            if (hasChanges) {
-                // git commit
-                stepBegin(GitSyncStep.COMMITTING)
-                val authorName = getAuthorName()
-                val authorEmail = getAuthorEmail()
-                if (authorName.isBlank() || authorEmail.isBlank()) {
-                    val message = "Git author name and email must be configured"
-                    git.close()
-                    stepFail(message)
-                    return@withContext GitSyncResult.Error(message)
+                // Discard leftover uncommitted export files from earlier failed runs so merge/checkout
+                // does not fail with CheckoutConflictException on stale files.
+                if (git.repository.resolve("HEAD") != null) {
+                    val preStatus = git.status().call()
+                    if (!preStatus.isClean) {
+                        tag().w("Working tree has leftover uncommitted changes, resetting to HEAD before merge")
+                        git.reset().setMode(ResetCommand.ResetType.HARD).setRef("HEAD").call()
+                    }
                 }
 
-                val commitMessage = buildCommitMessage(taskCount)
-                git.commit()
-                    .setCommitter(authorName, authorEmail)
-                    .setAuthor(authorName, authorEmail)
-                    .setMessage(commitMessage)
-                    .call()
-                tag().i("Committed: $commitMessage")
-                stepSuccess()
-            } else {
-                tag().i("No changes to commit (working tree clean)")
-                stepSkip()
+                tag().i("Merging remote branch $branchName")
+                when (val outcome = mergeRemote(git)) {
+                    is MergeOutcome.Conflicting -> {
+                        conflictStore.save(outcome.preMergeHead, outcome.conflicts)
+                        tag().w("Merge produced ${outcome.conflicts.size} conflicts, sync paused")
+                        stepFail(context.getString(R.string.git_sync_conflicts, outcome.conflicts.size))
+                        return@withContext GitSyncResult.Conflicts(outcome.conflicts.size)
+                    }
+                    is MergeOutcome.Failed -> {
+                        tag().e("Pull/merge failed: ${outcome.message}. Push skipped to avoid diverging.")
+                        stepFail(outcome.message)
+                        return@withContext GitSyncResult.Error("Pull failed: ${outcome.message}")
+                    }
+                    else -> {
+                        val postHead = git.repository.resolve("HEAD")?.abbreviate(7)?.name() ?: "unborn"
+                        tag().i("Pull complete ($outcome), HEAD=$postHead")
+                        stepSuccess()
+                    }
+                }
+
+                // 2. Export JSON files
+                stepBegin(GitSyncStep.EXPORTING)
+                val taskCount = gitJsonExporter.exportTo(repoDir)
+                val taskFiles = File(repoDir, GitJsonExporter.TASKS_DIR)
+                    .listFiles()?.count { it.extension == "json" } ?: 0
+                tag().i("Exported $taskCount tasks ($taskFiles task files in working tree)")
+                stepSuccess("$taskCount tasks")
+
+                // 3. Stage & commit
+                git.add().addFilepattern(".").setRenormalize(false).call()
+                git.add().setUpdate(true).addFilepattern(".").setRenormalize(false).call()
+                val status = git.status().call()
+                val hasChanges = status.hasUncommittedChanges()
+                tag().i(
+                    "git add done: added=${status.added.size} changed=${status.changed.size} " +
+                        "removed=${status.removed.size} modified=${status.modified.size} " +
+                        "missing=${status.missing.size} untracked=${status.untracked.size}, hasChanges=$hasChanges"
+                )
+
+                if (hasChanges) {
+                    stepBegin(GitSyncStep.COMMITTING)
+                    val authorName = getAuthorName()
+                    val authorEmail = getAuthorEmail()
+                    if (authorName.isBlank() || authorEmail.isBlank()) {
+                        val message = "Git author name and email must be configured"
+                        stepFail(message)
+                        return@withContext GitSyncResult.Error(message)
+                    }
+                    val commitMessage = buildCommitMessage(taskCount)
+                    val commit = git.commit()
+                        .setCommitter(authorName, authorEmail)
+                        .setAuthor(authorName, authorEmail)
+                        .setMessage(commitMessage)
+                        .call()
+                    val shortSha = commit.name.take(7)
+                    tag().i("Committed $shortSha: $commitMessage")
+                    stepSuccess(shortSha)
+                } else {
+                    tag().i("No changes to commit (index matches HEAD)")
+                    stepSkip("no changes")
+                }
+
+                // 4. Push (verify both ancestry and per-ref push status; JGit does not throw on rejection)
+                stepBegin(GitSyncStep.PUSHING)
+                val localHead = git.repository.resolve("HEAD")
+                val remoteTrackingRef = git.repository.findRef("refs/remotes/origin/$branchName")
+                if (remoteTrackingRef != null && localHead != null) {
+                    RevWalk(git.repository).use { walk ->
+                        val isFastForward = walk.isMergedInto(
+                            walk.parseCommit(remoteTrackingRef.objectId),
+                            walk.parseCommit(localHead),
+                        )
+                        tag().i("Ancestry check before push: origin/$branchName is ancestor of local HEAD = $isFastForward")
+                        if (!isFastForward) {
+                            val msg = "Local branch does not contain origin/$branchName HEAD; push skipped"
+                            stepFail(msg)
+                            return@withContext GitSyncResult.Error(msg)
+                        }
+                    }
+                }
+
+                val pushRefSpec = RefSpec("refs/heads/$branchName:refs/heads/$branchName")
+                tag().i("Pushing refs/heads/$branchName to origin…")
+                val pushResults = try {
+                    git.push()
+                        .setRemote("origin")
+                        .setRefSpecs(pushRefSpec)
+                        .setTransportConfigCallback(GitTransportCallback(sshKeyManager.keyPath))
+                        .call()
+                } catch (e: Exception) {
+                    tag().e(e, "Push threw exception")
+                    stepFail(e.localizedMessage ?: e.toString())
+                    return@withContext GitSyncResult.Error("Push failed: ${e.localizedMessage ?: e.message}", e)
+                }
+
+                val failures = mutableListOf<String>()
+                var sawUpdate = false
+                pushResults.forEach { pr ->
+                    pr.remoteUpdates.forEach { u ->
+                        sawUpdate = true
+                        val msgSuffix = u.message?.let { " ($it)" } ?: ""
+                        if (u.status == RemoteRefUpdate.Status.OK || u.status == RemoteRefUpdate.Status.UP_TO_DATE) {
+                            tag().i("Push ref ${u.remoteName}: ${u.status}$msgSuffix")
+                        } else {
+                            tag().e("Push ref ${u.remoteName} rejected: ${u.status}$msgSuffix")
+                            failures += "${u.status}$msgSuffix"
+                        }
+                    }
+                }
+                if (failures.isNotEmpty()) {
+                    val msg = "Push rejected by remote: ${failures.joinToString("; ")}"
+                    stepFail(msg)
+                    return@withContext GitSyncResult.Error(msg)
+                }
+                if (!sawUpdate) {
+                    // Fallback verification if the server sent no per-ref report
+                    val remoteSha = git.lsRemote()
+                        .setRemote("origin")
+                        .setHeads(true)
+                        .setTransportConfigCallback(GitTransportCallback(sshKeyManager.keyPath))
+                        .call()
+                        .firstOrNull { it.name == "refs/heads/$branchName" }
+                        ?.objectId?.name
+                    val expectedSha = localHead?.name
+                    tag().i("Push returned no ref report; lsRemote sha=$remoteSha expected=$expectedSha")
+                    if (expectedSha != null && remoteSha != expectedSha) {
+                        val msg = "Push could not be verified on remote (remote sha=$remoteSha, local=$expectedSha)"
+                        stepFail(msg)
+                        return@withContext GitSyncResult.Error(msg)
+                    }
+                }
+                tag().i("Push succeeded on origin/$branchName")
+                stepSuccess("origin/$branchName")
+                hasChanges to taskCount
             }
 
-            // git push - ALWAYS attempt push
-            stepBegin(GitSyncStep.PUSHING)
-            tag().i("Starting push to origin/$branchName")
-            val pushRefSpec = RefSpec("refs/heads/$branchName:refs/heads/$branchName")
-            try {
-                git.push()
-                    .setRemote("origin")
-                    .setRefSpecs(pushRefSpec)
-                    .setTransportConfigCallback(GitTransportCallback(sshKeyManager.keyPath))
-                    .call()
-                tag().i("Push successful")
-                stepSuccess()
-            } catch (e: Exception) {
-                tag().e(e, "Push failed")
-                git.close()
-                stepFail(e.localizedMessage)
-                throw e
-            }
-
-            git.close()
-
-            // Update last sync time
             preferences.setLong(R.string.p_git_sync_last, System.currentTimeMillis())
-
             finishProgress()
-            val result = if (hasChanges) GitSyncResult.Success(taskCount) else GitSyncResult.NoChanges(taskCount)
-            tag().i("Sync complete: ${if (hasChanges) "$taskCount tasks pushed" else "no changes, push done"}")
+            val result = if (hasChanges) GitSyncResult.Success(exportedCount) else GitSyncResult.NoChanges(exportedCount)
+            tag().i("Sync complete: ${if (hasChanges) "$exportedCount tasks pushed" else "no changes, remote up to date"}")
             result
         } catch (e: TransportException) {
             tag().e(e, "Transport error during sync")
@@ -248,31 +350,39 @@ class GitSyncManager @Inject constructor(
             GitSyncResult.Error("Sync failed: ${e.localizedMessage}. Check your SSH key.", e)
         } catch (e: Exception) {
             tag().e(e, "Sync failed")
-            stepFail(e.localizedMessage)
-            GitSyncResult.Error("Sync failed: ${e.localizedMessage}", e)
+            stepFail(e.localizedMessage ?: e.toString())
+            GitSyncResult.Error("Sync failed: ${e.localizedMessage ?: e.message}", e)
         }
     }
 
+    private fun maskUrl(url: String): String =
+        url.replace(Regex("://[^/@]*@"), "://***@")
+
     // --- Step-by-step progress reporting ---
 
+    private val progressLock = Any()
     private var legacyOnStep: (GitSyncStep) -> Unit = {}
     private val stepStates = mutableListOf<GitSyncStepState>()
     private var currentStepIndex = -1
 
     private fun beginProgress(plan: List<GitSyncStep>) {
-        stepStates.clear()
-        stepStates.addAll(plan.map { GitSyncStepState(it, StepStatus.PENDING) })
-        currentStepIndex = -1
-        reportProgress(finished = false)
+        synchronized(progressLock) {
+            stepStates.clear()
+            stepStates.addAll(plan.map { GitSyncStepState(it, StepStatus.PENDING) })
+            currentStepIndex = -1
+            reportProgressLocked(finished = false)
+        }
     }
 
     private fun stepBegin(step: GitSyncStep) {
         legacyOnStep(step)
-        val index = stepStates.indexOfFirst { it.step == step }
-        if (index >= 0) {
-            currentStepIndex = index
-            stepStates[index] = stepStates[index].copy(status = StepStatus.RUNNING)
-            reportProgress(finished = false)
+        synchronized(progressLock) {
+            val index = stepStates.indexOfFirst { it.step == step }
+            if (index >= 0) {
+                currentStepIndex = index
+                stepStates[index] = stepStates[index].copy(status = StepStatus.RUNNING)
+                reportProgressLocked(finished = false)
+            }
         }
     }
 
@@ -281,27 +391,47 @@ class GitSyncManager @Inject constructor(
     private fun stepSkip(detail: String? = null) = updateCurrent(StepStatus.SKIPPED, detail)
 
     private fun stepFail(detail: String?) {
-        updateCurrent(StepStatus.FAILED, detail)
-        reportProgress(finished = true)
-    }
-
-    private fun finishProgress() = reportProgress(finished = true)
-
-    private fun updateCurrent(status: StepStatus, detail: String?) {
-        if (currentStepIndex in stepStates.indices) {
-            stepStates[currentStepIndex] =
-                stepStates[currentStepIndex].copy(status = status, detail = detail)
-            reportProgress(finished = false)
+        synchronized(progressLock) {
+            updateCurrentLocked(StepStatus.FAILED, detail)
+            reportProgressLocked(finished = true)
         }
     }
 
-    private fun reportProgress(finished: Boolean) {
+    private fun finishProgress() {
+        synchronized(progressLock) {
+            reportProgressLocked(finished = true)
+        }
+    }
+
+    private fun updateCurrent(status: StepStatus, detail: String?) {
+        synchronized(progressLock) {
+            updateCurrentLocked(status, detail)
+        }
+    }
+
+    private fun updateCurrentLocked(status: StepStatus, detail: String?) {
+        if (currentStepIndex !in stepStates.indices) {
+            // Pre-flight failure before any step began: attribute to first step (or create one)
+            currentStepIndex = 0
+            if (stepStates.isEmpty()) {
+                stepStates.add(GitSyncStepState(GitSyncStep.PULLING, status, detail))
+            }
+        }
+        if (currentStepIndex in stepStates.indices) {
+            stepStates[currentStepIndex] =
+                stepStates[currentStepIndex].copy(status = status, detail = detail)
+            reportProgressLocked(finished = false)
+        }
+    }
+
+    private fun reportProgressLocked(finished: Boolean) {
         gitSyncEvents.reportProgress(GitSyncProgress(stepStates.toList(), finished))
     }
 
     private sealed class MergeOutcome {
         object NoRemoteBranch : MergeOutcome()
         object Clean : MergeOutcome()
+        data class Failed(val message: String) : MergeOutcome()
         data class Conflicting(
             val preMergeHead: String?,
             val conflicts: List<GitConflict>,
@@ -310,19 +440,15 @@ class GitSyncManager @Inject constructor(
 
     /**
      * Fetch the remote branch and merge it with the default 3-way strategy.
-     * With the v2 one-file-per-task layout, edits on different devices touch
-     * different files and merge cleanly; a conflict means both sides changed
-     * the same file (usually the same task).
-     *
-     * If the remote branch doesn't exist yet (first push scenario), the merge
-     * is skipped. On unexpected failure the merge is skipped as well and the
-     * push is attempted anyway (same tolerance as the previous pull logic).
+     * Only statuses where MergeStatus.isSuccessful is true (or NoRemoteBranch) count as Clean.
+     * Failures (including CHECKOUT_CONFLICT) abort the merge and clean the index so we never
+     * push commits on top of an unmerged remote HEAD.
      */
     private fun mergeRemote(git: Git): MergeOutcome {
         val branchName = getBranchName()
         return try {
             val remoteName = "refs/remotes/origin/$branchName"
-            tag().i("Fetching origin...")
+            tag().i("Fetching origin…")
             git.fetch()
                 .setRemote("origin")
                 .setTransportConfigCallback(GitTransportCallback(sshKeyManager.keyPath))
@@ -333,22 +459,47 @@ class GitSyncManager @Inject constructor(
                 return MergeOutcome.NoRemoteBranch
             }
             val preMergeHead = git.repository.resolve("HEAD")?.name
-            tag().i("Merging $remoteName (resolve strategy)")
+            tag().i("Merging $remoteName (${remoteRef.objectId.abbreviate(7).name()}) with RESOLVE strategy")
             val result = git.merge()
                 .include(remoteRef.objectId)
                 .setStrategy(MergeStrategy.RESOLVE)
                 .call()
-            if (result.mergeStatus == MergeResult.MergeStatus.CONFLICTING) {
-                val conflicts = readConflicts(git)
-                tag().w("Merge conflicting: ${conflicts.map { it.path }}")
-                MergeOutcome.Conflicting(preMergeHead, conflicts)
-            } else {
-                tag().i("Merge status: ${result.mergeStatus}")
-                MergeOutcome.Clean
+            when {
+                result.mergeStatus == MergeResult.MergeStatus.CONFLICTING -> {
+                    val conflicts = readConflicts(git)
+                    tag().w("Merge conflicting (${conflicts.size} paths): ${conflicts.map { it.path }}")
+                    MergeOutcome.Conflicting(preMergeHead, conflicts)
+                }
+                result.mergeStatus.isSuccessful -> {
+                    tag().i("Merge status: ${result.mergeStatus}")
+                    MergeOutcome.Clean
+                }
+                else -> {
+                    val paths = if (result.checkoutConflicts.isNullOrEmpty()) {
+                        result.failingPaths?.keys ?: emptySet()
+                    } else {
+                        result.checkoutConflicts
+                    }
+                    val msg = "Merge status ${result.mergeStatus} (paths: $paths)"
+                    tag().e(msg)
+                    cleanupMergeState(git)
+                    MergeOutcome.Failed(msg)
+                }
             }
         } catch (e: Exception) {
-            tag().w(e, "Merge failed, will attempt to export and push anyway")
-            MergeOutcome.Clean
+            tag().e(e, "Merge failed with exception")
+            cleanupMergeState(git)
+            MergeOutcome.Failed(e.localizedMessage ?: e.toString())
+        }
+    }
+
+    private fun cleanupMergeState(git: Git) {
+        try {
+            if (git.repository.resolve("HEAD") != null) {
+                git.reset().setMode(ResetCommand.ResetType.HARD).setRef("HEAD").call()
+            }
+        } catch (resetError: Exception) {
+            tag().w(resetError, "Failed to clean merge state after failed merge")
         }
     }
 
@@ -491,43 +642,44 @@ class GitSyncManager @Inject constructor(
         get() = conflictStore.hasConflicts
 
     /**
-     * Checkout the target branch, creating it from origin if it doesn't exist locally.
+     * Checkout the target branch, creating it from origin (or from remote default HEAD)
+     * if it doesn't exist locally. Throws on failure so sync never commits to the wrong branch.
      */
     private fun checkoutBranch(git: Git) {
         val branchName = getBranchName()
-        try {
-            tag().i("Checking local branch %s", branchName)
-            val existing: Ref? = git.repository.exactRef("refs/heads/$branchName")
-            if (existing == null) {
-                tag().i("Local branch %s not found, checking remote...", branchName)
-                // Branch doesn't exist locally, try to track from remote
-                val remoteBranch = "origin/$branchName"
-                val remoteRef = git.repository.resolve(remoteBranch)
-                if (remoteRef != null) {
-                    tag().i("Creating local branch %s tracking %s", branchName, remoteBranch)
+        val targetRef = "refs/heads/$branchName"
+        val existing: Ref? = git.repository.exactRef(targetRef)
+        if (existing != null) {
+            if (git.repository.fullBranch != targetRef) {
+                git.checkout().setName(branchName).call()
+            }
+        } else {
+            val remoteBranch = "origin/$branchName"
+            val remoteSha = git.repository.resolve(remoteBranch)
+            when {
+                remoteSha != null -> {
                     git.checkout()
                         .setCreateBranch(true)
                         .setName(branchName)
                         .setStartPoint(remoteBranch)
+                        .setUpstreamMode(CreateBranchCommand.SetupUpstreamMode.TRACK)
                         .call()
-                } else {
-                    // Neither local nor remote branch exists, create a new orphan branch
-                    tag().i("Neither local nor remote branch exists, creating new branch %s", branchName)
+                }
+                git.repository.resolve("HEAD") == null && git.repository.fullBranch == targetRef -> {
+                    // Already on the target unborn branch of an empty clone (e.g. empty repo)
+                    tag().i("Already on unborn branch $branchName")
+                    return
+                }
+                else -> {
                     git.checkout()
                         .setCreateBranch(true)
                         .setName(branchName)
+                        .setUpstreamMode(CreateBranchCommand.SetupUpstreamMode.NOTRACK)
                         .call()
                 }
-            } else {
-                tag().i("Checking out existing local branch %s", branchName)
-                git.checkout()
-                    .setName(branchName)
-                    .call()
             }
-            tag().i("Branch checkout complete: %s", branchName)
-        } catch (e: Exception) {
-            tag().e(e, "Branch checkout failed for %s", branchName)
         }
+        tag().i("Branch checkout complete: $branchName (fullBranch=${git.repository.fullBranch})")
     }
 
     /**

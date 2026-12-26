@@ -94,10 +94,6 @@ class GitJsonExporter @Inject constructor(
      */
     suspend fun exportTo(repoDir: File): Int = withContext(Dispatchers.IO) {
         val taskIds = taskDao.getAllTaskIds()
-        if (taskIds.isEmpty()) {
-            tag().w("No tasks to export")
-            return@withContext 0
-        }
 
         // Fetch all tasks and sort by UUID for deterministic output
         val allTasks = taskIds.mapNotNull { id ->

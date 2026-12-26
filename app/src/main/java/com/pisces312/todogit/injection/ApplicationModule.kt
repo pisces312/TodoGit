@@ -472,6 +472,7 @@ class ApplicationModule {
         openTaskDao: OpenTaskDao,
         tasksPreferences: TasksPreferences,
         refreshBroadcaster: RefreshBroadcaster,
+        preferences: Preferences,
     ) = SyncAdapters(
         backgroundWork = backgroundWork,
         caldavDao = caldavDao,
@@ -480,6 +481,7 @@ class ApplicationModule {
         tasksPreferences = tasksPreferences,
         refreshBroadcaster = refreshBroadcaster,
         coroutineContext = Executors.newSingleThreadExecutor().asCoroutineDispatcher(),
+        gitSyncEnabled = { preferences.getBoolean(R.string.p_git_sync_enabled, false) },
     )
 
     @Provides
