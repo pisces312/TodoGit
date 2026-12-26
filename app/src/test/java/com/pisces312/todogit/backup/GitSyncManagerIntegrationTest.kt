@@ -10,6 +10,7 @@ import com.pisces312.todogit.data.db.Database
 import com.pisces312.todogit.data.entity.Task
 import com.pisces312.todogit.preferences.Preferences
 import com.pisces312.todogit.service.TaskDeleter
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.eclipse.jgit.api.Git
 import org.junit.After
@@ -203,6 +204,100 @@ class GitSyncManagerIntegrationTest {
         assertNoNewCommit(origin, a, b)
     }
 
+    @Test
+    fun `an edit after the working tree commit is offered against the merge even with the same timestamp`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insert("shared", "Baseline")
+        a.insert("other", "Original on both devices")
+        a.insert("deleted", "Original before deletion")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+
+        b.edit("shared", "Edited on B")
+        b.edit("other", "Other update on B")
+        b.delete("deleted")
+        b.syncSuccessfully()
+        val remoteHead = head(origin)
+        val oldLocalHead = head(a.manager.repoDirectory)
+        a.insert("prepared-local", "Saved before syncing")
+        a.beforeNextFetch {
+            assertNotEquals(oldLocalHead, head(a.manager.repoDirectory))
+            a.edit("shared", "Edited on A during sync", updateTimestamp = false)
+            a.edit("deleted", "Edited on A while B deleted it", updateTimestamp = false)
+        }
+
+        assertEquals(GitSyncResult.Conflicts(2), a.manager.syncToGit())
+        assertEquals(remoteHead, head(origin))
+        assertEquals("Edited on A during sync", a.title("shared"))
+        assertEquals("Original on both devices", a.title("other"))
+        val conflict = a.conflicts.conflicts.single { it.path == "tasks/shared.json" }
+        assertTrue(conflict.ours.orEmpty().contains("Edited on A during sync"))
+        assertTrue(conflict.theirs.orEmpty().contains("Edited on B"))
+        assertNull(a.conflicts.conflicts.single { it.path == "tasks/deleted.json" }.theirs)
+        assertNull(a.mirror.flushNow())
+
+        a.reopen()
+        a.edit("shared", "Edited again while comparing", updateTimestamp = false)
+        assertEquals(
+            GitSyncResult.Conflicts(2),
+            a.manager.resolveConflicts(mapOf(
+                "tasks/shared.json" to GitResolution.THEIRS,
+                "tasks/deleted.json" to GitResolution.OURS,
+            )),
+        )
+        assertEquals("Edited again while comparing", a.title("shared"))
+        val resolved = a.manager.resolveConflicts(mapOf(
+            "tasks/shared.json" to GitResolution.OURS,
+            "tasks/deleted.json" to GitResolution.OURS,
+        ))
+        assertTrue(resolved.toString(), resolved is GitSyncResult.Success)
+        assertEquals("Other update on B", a.title("other"))
+        b.syncSuccessfully()
+        assertEquals("Edited again while comparing", b.title("shared"))
+        assertEquals("Edited on A while B deleted it", b.title("deleted"))
+        assertEquals("Saved before syncing", b.title("prepared-local"))
+        assertNoNewCommit(origin, a, b)
+    }
+
+    @Test
+    fun `retry after reopening checks edits against the original working tree commit`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insert("shared", "Baseline")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+
+        b.edit("shared", "Edited on B")
+        b.insert("trigger", "New on B")
+        b.syncSuccessfully()
+        val remoteHead = head(origin)
+        a.executeSql(
+            """CREATE TRIGGER interrupt_import BEFORE INSERT ON tasks WHEN NEW.remoteId = 'trigger'
+                BEGIN SELECT RAISE(ABORT, 'interrupted import'); END"""
+        )
+        val failed = a.manager.syncToGit()
+        assertTrue(failed.toString(), failed is GitSyncResult.Error)
+        assertEquals("Baseline", a.title("shared"))
+
+        a.reopen()
+        a.edit("shared", "Edited on A before retry")
+        a.executeSql("DROP TRIGGER interrupt_import")
+        assertEquals(GitSyncResult.Conflicts(1), a.manager.syncToGit())
+        assertEquals("Edited on A before retry", a.title("shared"))
+        assertNull(a.title("trigger"))
+        assertEquals(remoteHead, head(origin))
+
+        val resolved = a.manager.resolveConflicts(mapOf("tasks/shared.json" to GitResolution.THEIRS))
+        assertTrue(resolved.toString(), resolved is GitSyncResult.NoChanges)
+        assertEquals("Edited on B", a.title("shared"))
+        assertEquals("New on B", a.title("trigger"))
+        assertEquals(remoteHead, head(origin))
+        assertNoNewCommit(origin, a, b)
+    }
+
     private fun createOrigin(): File = tmp.newFolder("origin.git").also { directory ->
         Git.init().setBare(true).setInitialBranch("main").setDirectory(directory).call().close()
     }
@@ -230,9 +325,16 @@ class GitSyncManagerIntegrationTest {
             override fun getFilesDir(): File = directory
         }
         private val preferences = Preferences(context, "git-sync-integration-$name")
+        private var beforeFetch: (suspend () -> Unit)? = null
         private val sshKeyManager = mock<SshKeyManager> {
             on { hasKey }.thenReturn(true)
-            on { keyPath }.thenReturn(File(directory, "unused-for-local-transport"))
+            on { keyPath }.thenAnswer {
+                beforeFetch?.let { edit ->
+                    beforeFetch = null
+                    runBlocking { edit() }
+                }
+                File(directory, "unused-for-local-transport")
+            }
         }
         private val dbFile = File(directory, "tasks.db")
         var database = openDatabase()
@@ -266,9 +368,13 @@ class GitSyncManagerIntegrationTest {
             database.taskDao().createNew(checkNotNull(device.database.taskDao().fetch(uuid)))
         }
 
-        suspend fun edit(uuid: String, title: String) {
+        suspend fun edit(uuid: String, title: String, updateTimestamp: Boolean = true) {
             val task = checkNotNull(database.taskDao().fetch(uuid))
-            database.taskDao().update(task.copy(title = title), original = task)
+            database.taskDao().update(task.copy(title = title), original = task, updateTimestamp = updateTimestamp)
+        }
+
+        fun beforeNextFetch(edit: suspend () -> Unit) {
+            beforeFetch = edit
         }
 
         suspend fun title(uuid: String): String? = database.taskDao().fetch(uuid)?.title

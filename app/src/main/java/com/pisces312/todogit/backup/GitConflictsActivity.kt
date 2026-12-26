@@ -96,6 +96,7 @@ class GitConflictsActivity : AppCompatActivity() {
                             items = viewModel.items,
                             selections = viewModel.selections,
                             isInitialSync = viewModel.isInitialSync,
+                            isPendingImport = viewModel.isPendingImport,
                             is24Hour = is24HourFormat,
                             onChoose = viewModel::choose,
                             onChooseAll = viewModel::chooseAll,
@@ -183,6 +184,7 @@ private fun ConflictList(
     items: List<GitConflictsViewModel.ConflictItem>,
     selections: Map<String, GitResolution>,
     isInitialSync: Boolean,
+    isPendingImport: Boolean,
     is24Hour: Boolean,
     onChoose: (String, GitResolution) -> Unit,
     onChooseAll: (GitResolution) -> Unit,
@@ -197,7 +199,11 @@ private fun ConflictList(
         item {
             Text(
                 text = stringResource(
-                    if (isInitialSync) R.string.git_conflicts_initial_subtitle else R.string.git_conflicts_subtitle,
+                    when {
+                        isPendingImport -> R.string.git_conflicts_import_subtitle
+                        isInitialSync -> R.string.git_conflicts_initial_subtitle
+                        else -> R.string.git_conflicts_subtitle
+                    },
                     items.size,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -211,7 +217,7 @@ private fun ConflictList(
                     Text(stringResource(R.string.git_conflicts_all_local))
                 }
                 TextButton(onClick = { onChooseAll(GitResolution.THEIRS) }) {
-                    Text(stringResource(R.string.git_conflicts_all_remote))
+                    Text(stringResource(if (isPendingImport) R.string.git_conflicts_all_merged else R.string.git_conflicts_all_remote))
                 }
             }
         }
@@ -219,6 +225,7 @@ private fun ConflictList(
             ConflictCard(
                 item = item,
                 selected = selections[item.conflict.path],
+                otherVersion = stringResource(if (isPendingImport) R.string.git_conflicts_merged else R.string.git_conflicts_remote),
                 formatTime = { ts -> ts?.let { dateFormatter?.fullDateTime(it) } },
                 onChoose = onChoose,
             )
@@ -231,6 +238,7 @@ private fun ConflictList(
 private fun ConflictCard(
     item: GitConflictsViewModel.ConflictItem,
     selected: GitResolution?,
+    otherVersion: String,
     formatTime: (Long?) -> String?,
     onChoose: (String, GitResolution) -> Unit,
 ) {
@@ -261,7 +269,7 @@ private fun ConflictCard(
             )
             SideOption(
                 label = sideLabel(
-                    side = stringResource(R.string.git_conflicts_remote),
+                    side = otherVersion,
                     content = item.conflict.theirs,
                     modified = formatTime(item.theirsModified),
                     deletedText = stringResource(R.string.git_conflicts_deleted),
@@ -280,7 +288,7 @@ private fun ConflictCard(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 ConflictContent(
-                    label = stringResource(R.string.git_conflicts_remote),
+                    label = otherVersion,
                     content = item.conflict.theirs,
                     deletedText = stringResource(R.string.git_conflicts_deleted),
                 )

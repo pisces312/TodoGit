@@ -383,6 +383,10 @@ class GitWorkingTreeMirror @Inject constructor(
     }
 
     /** Clear signature cache and ledger (call when repo directory was freshly cloned or reset). */
+    internal fun invalidateTasks(uuids: Collection<String>) {
+        uuids.forEach { taskSigCache.remove(it) }
+    }
+
     fun clearCaches() {
         taskSigCache.clear()
         ledgerFile.delete()

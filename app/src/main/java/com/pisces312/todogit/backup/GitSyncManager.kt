@@ -254,7 +254,8 @@ class GitSyncManager @Inject constructor(
                         return@withContext GitSyncResult.Error("Pull failed: ${outcome.message}")
                     }
                     else -> {
-                        stepSuccess(applyPendingImport(git, checkpoint))
+                        applyPendingImport(git, checkpoint)?.let { return@withContext it }
+                        stepSuccess()
                     }
                 }
 
@@ -457,7 +458,8 @@ class GitSyncManager @Inject constructor(
         }
 
         // A merge resolved before checkpoints were introduced may still have its saved base.
-        if (checkpoint == null && conflictStore.hasConflicts && head != conflictStore.preMergeHead &&
+        if (checkpoint == null && conflictStore.hasConflicts && conflictStore.importHead == null &&
+            head != conflictStore.preMergeHead &&
             gitMergeImporter.checkpoints.get(repo.fullBranch)?.appliedCommit != head
         ) {
             checkpoint = gitMergeImporter.prepare(repo, conflictStore.preMergeHead, reconcile = true)
@@ -468,17 +470,31 @@ class GitSyncManager @Inject constructor(
                 repo.writeMergeHeads(null)
                 repo.writeMergeCommitMsg(null)
             }
-            tag().i("Resuming pending Git import: ${applyPendingImport(git, checkpoint)}")
+            tag().i("Resuming pending Git import at $head")
+            applyPendingImport(git, checkpoint)?.let { return it }
         }
         if (conflictStore.hasConflicts) conflictStore.clear()
         return null
     }
 
-    private suspend fun applyPendingImport(git: Git, checkpoint: GitSyncCheckpoint): String {
-        val summary = gitMergeImporter.apply(git.repository, checkpoint)
-        conflictStore.clear()
-        refreshBroadcaster.broadcastRefresh()
-        return summary
+    private suspend fun applyPendingImport(
+        git: Git,
+        checkpoint: GitSyncCheckpoint,
+        expectedConflicts: List<GitConflict> = emptyList(),
+        resolutions: Map<String, GitResolution> = emptyMap(),
+    ): GitSyncResult.Conflicts? = when (val result = gitMergeImporter.apply(git.repository, checkpoint, expectedConflicts, resolutions)) {
+        is GitMergeImportResult.Conflicts -> {
+            val head = checkNotNull(git.repository.resolve(Constants.HEAD)).name
+            conflictStore.save(checkpoint.baseCommit, result.conflicts, importHead = head)
+            reportConflicts()
+        }
+        is GitMergeImportResult.Applied -> {
+            gitWorkingTreeMirror.invalidateTasks(result.keptLocalTaskUuids)
+            conflictStore.clear()
+            refreshBroadcaster.broadcastRefresh()
+            tag().i("Applied ${result.taskChanges} task changes, kept ${result.keptLocalTaskUuids.size} local versions")
+            null
+        }
     }
 
     private suspend fun reconcileInitial(
@@ -723,6 +739,7 @@ class GitSyncManager @Inject constructor(
         try {
             Git.open(repoDir).use { git ->
                 val initialBranch = conflictStore.initialBranch
+                val importHead = conflictStore.importHead
                 if (initialBranch != null) {
                     val head = git.repository.resolve(Constants.HEAD)?.name
                     check(git.repository.fullBranch == initialBranch && head == conflictStore.preMergeHead) {
@@ -730,6 +747,14 @@ class GitSyncManager @Inject constructor(
                     }
                     if (gitMergeImporter.checkpoints.get(initialBranch)?.appliedCommit != head) {
                         reconcileInitial(git, conflicts, resolutions)?.let { return@withContext it }
+                    }
+                } else if (importHead != null) {
+                    val checkpoint = gitMergeImporter.checkpoints.pending()
+                    if (checkpoint != null) {
+                        check(git.repository.resolve(Constants.HEAD)?.name == importHead &&
+                            checkpoint.baseCommit == conflictStore.preMergeHead
+                        ) { "Pending Git import no longer matches the conflict" }
+                        applyPendingImport(git, checkpoint, conflicts, resolutions)?.let { return@withContext it }
                     }
                 } else if (hasMergeHead(git)) {
                     val repo = git.repository
@@ -792,7 +817,14 @@ class GitSyncManager @Inject constructor(
                     return@withContext true
                 }
                 Git.open(repoDir).use { git ->
-                    if (!hasMergeHead(git) || git.repository.resolve(Constants.HEAD)?.name != head) {
+                    val actualHead = git.repository.resolve(Constants.HEAD)?.name
+                    val importHead = conflictStore.importHead
+                    if (importHead != null) {
+                        val checkpoint = gitMergeImporter.checkpoints.pending()
+                        if (actualHead != importHead || checkpoint == null || checkpoint.baseCommit != head ||
+                            checkpoint.branch != git.repository.fullBranch
+                        ) return@withContext false
+                    } else if (!hasMergeHead(git) || actualHead != head) {
                         return@withContext false
                     }
                     git.reset().setMode(ResetCommand.ResetType.HARD).setRef(head).call()

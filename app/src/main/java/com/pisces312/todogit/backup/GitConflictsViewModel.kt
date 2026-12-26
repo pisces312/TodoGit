@@ -50,6 +50,9 @@ class GitConflictsViewModel @Inject constructor(
     val isInitialSync: Boolean
         get() = conflictStore.initialBranch != null
 
+    val isPendingImport: Boolean
+        get() = conflictStore.importHead != null
+
     fun reload() {
         items = conflictStore.conflicts.map { toItem(it) }
         selections = emptyMap()

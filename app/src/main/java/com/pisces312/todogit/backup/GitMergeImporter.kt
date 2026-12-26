@@ -5,6 +5,9 @@ import androidx.room3.useWriterConnection
 import com.pisces312.todogit.data.db.Database
 import com.pisces312.todogit.data.entity.GitSyncCheckpoint
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import org.eclipse.jgit.diff.DiffEntry
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.FileMode
@@ -15,6 +18,11 @@ import org.eclipse.jgit.treewalk.EmptyTreeIterator
 import org.eclipse.jgit.treewalk.TreeWalk
 import org.eclipse.jgit.treewalk.filter.TreeFilter
 import javax.inject.Inject
+
+internal sealed interface GitMergeImportResult {
+    data class Applied(val taskChanges: Int, val keptLocalTaskUuids: List<String>) : GitMergeImportResult
+    data class Conflicts(val conflicts: List<GitConflict>) : GitMergeImportResult
+}
 
 class GitMergeImporter @Inject constructor(
     private val database: Database,
@@ -85,7 +93,12 @@ class GitMergeImporter @Inject constructor(
         return checkpoint
     }
 
-    internal suspend fun apply(repo: Repository, checkpoint: GitSyncCheckpoint): String {
+    internal suspend fun apply(
+        repo: Repository,
+        checkpoint: GitSyncCheckpoint,
+        expectedConflicts: List<GitConflict> = emptyList(),
+        resolutions: Map<String, GitResolution> = emptyMap(),
+    ): GitMergeImportResult {
         check(repo.fullBranch == checkpoint.branch) { "Pending Git import belongs to ${checkpoint.branch}" }
         val head = repo.resolve(Constants.HEAD)
         val base = checkpoint.baseCommit?.let(ObjectId::fromString)
@@ -111,21 +124,61 @@ class GitMergeImporter @Inject constructor(
 
         return database.useWriterConnection { writer ->
             writer.immediateTransaction {
-                applyDefinitions(repo, mergedTree, upserts)
-                for (path in deleted.filter { isTagPath(it) && !isLegacyTagPath(it) }) {
+                // The checkpoint's base tree holds the exact per-task revisions we committed before fetch.
+                val taskPaths = (changed + deleted).filter(::isTaskPath).sorted()
+                val conflicts = findNewTaskEdits(repo, baseTree, mergedTree, taskPaths)
+                if (conflicts.isNotEmpty() && (conflicts != expectedConflicts || conflicts.any { it.path !in resolutions })) {
+                    return@immediateTransaction GitMergeImportResult.Conflicts(conflicts)
+                }
+                val keepLocal = conflicts.filter { resolutions[it.path] == GitResolution.OURS }.map { it.path }.toSet()
+                val upsertsToApply = upserts - keepLocal
+                val deletionsToApply = deleted - keepLocal
+
+                applyDefinitions(repo, mergedTree, upsertsToApply)
+                for (path in deletionsToApply.filter { isTagPath(it) && !isLegacyTagPath(it) }) {
                     importer.deleteTagByUuid(fileKey(path))
                 }
 
-                val appliedTasks = applyTasks(repo, mergedTree, upserts, skipIfLocalNewer = { it !in changed })
-                val deletedTasks = deleted.filter { isEntityPath(it, GitJsonExporter.TASKS_DIR) }
+                val appliedTasks = applyTasks(repo, mergedTree, upsertsToApply, skipIfLocalNewer = { it !in changed })
+                val deletedTasks = deletionsToApply.filter(::isTaskPath)
                 for (path in deletedTasks) importer.deleteTaskByUuid(fileKey(path))
-                val deletedLists = deleted.filter { isEntityPath(it, GitJsonExporter.LISTS_DIR) }
+                val deletedLists = deletionsToApply.filter { isEntityPath(it, GitJsonExporter.LISTS_DIR) }
                 for (path in deletedLists) importer.deleteListByUuid(fileKey(path))
 
                 checkpoints.put(GitSyncCheckpoint(branch = checkpoint.branch, appliedCommit = head?.name))
-                "applied ${appliedTasks + deletedTasks.size} task changes"
+                GitMergeImportResult.Applied(appliedTasks + deletedTasks.size, keepLocal.map(::fileKey))
             }
         }
+    }
+
+    private suspend fun findNewTaskEdits(
+        repo: Repository,
+        baseTree: ObjectId?,
+        mergedTree: ObjectId?,
+        paths: List<String>,
+    ): List<GitConflict> = buildList {
+        for (path in paths) {
+            val local = database.taskDao().fetch(fileKey(path))?.let { exporter.buildTaskJson(it) }
+            val base = readFileIfPresent(repo, baseTree, path)
+            if (sameTaskRevision(local, base)) continue
+
+            val merged = readFileIfPresent(repo, mergedTree, path)
+            if (sameTaskRevision(local, merged)) continue
+            val type = if (local == null || merged == null) GitConflict.Type.DELETE_MODIFY else GitConflict.Type.CONTENT
+            add(GitConflict(path, type, local, merged))
+        }
+    }
+
+    private fun sameTaskRevision(a: String?, b: String?): Boolean {
+        if (a == b) return true
+        val aJson = a?.let { Json.parseToJsonElement(it) }
+        val bJson = b?.let { Json.parseToJsonElement(it) }
+        if (aJson == null || bJson == null) {
+            // A device may have purged a tombstone or never stored it in the first place.
+            val task = (aJson ?: bJson)?.jsonObject?.get("task")?.jsonObject
+            return (task?.get("deletionDate")?.jsonPrimitive?.longOrNull ?: 0L) > 0L
+        }
+        return aJson == bJson
     }
 
     private suspend fun applyDefinitions(repo: Repository, tree: ObjectId?, upserts: Collection<String>) {
@@ -187,7 +240,10 @@ class GitMergeImporter @Inject constructor(
     }
 
     private fun readFile(repo: Repository, tree: ObjectId, path: String): String =
-        checkNotNull(TreeWalk.forPath(repo, path, tree)) { "Missing merged file: $path" }.use { file ->
+        checkNotNull(readFileIfPresent(repo, tree, path)) { "Missing merged file: $path" }
+
+    private fun readFileIfPresent(repo: Repository, tree: ObjectId?, path: String): String? =
+        tree?.let { TreeWalk.forPath(repo, path, it) }?.use { file ->
             val mode = file.getFileMode(0)
             check(mode == FileMode.REGULAR_FILE || mode == FileMode.EXECUTABLE_FILE) { "Invalid file mode: $path" }
             repo.open(file.getObjectId(0), Constants.OBJ_BLOB).bytes.toString(Charsets.UTF_8)
@@ -195,6 +251,8 @@ class GitMergeImporter @Inject constructor(
 
     private fun isEntityPath(path: String, dir: String): Boolean =
         path.startsWith("$dir/") && path.endsWith(".json") && '/' !in path.substringAfter('/')
+
+    private fun isTaskPath(path: String) = isEntityPath(path, GitJsonExporter.TASKS_DIR)
 
     private fun isTagPath(path: String) = isEntityPath(path, GitJsonExporter.TAGS_DIR)
 

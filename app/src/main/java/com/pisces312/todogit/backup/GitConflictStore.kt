@@ -11,8 +11,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Persists both snapshots for the conflict UI. First-sync conflicts bind to the
- * original branch and commit and have no Git merge state.
+ * Persists both snapshots for the conflict UI. The import head identifies a
+ * committed merge whose Room changes are waiting for a choice.
  */
 @Singleton
 class GitConflictStore @Inject constructor(
@@ -26,6 +26,7 @@ class GitConflictStore @Inject constructor(
         val preMergeHead: String? = null,
         val conflicts: List<GitConflict> = emptyList(),
         val initialBranch: String? = null,
+        val importHead: String? = null,
     )
 
     @Volatile
@@ -34,11 +35,17 @@ class GitConflictStore @Inject constructor(
     val preMergeHead get() = state.preMergeHead
     val conflicts get() = state.conflicts
     val initialBranch get() = state.initialBranch
+    val importHead get() = state.importHead
     val hasConflicts get() = conflicts.isNotEmpty()
 
     @Synchronized
-    fun save(preMergeHead: String?, conflicts: List<GitConflict>, initialBranch: String? = null) {
-        val pending = State(preMergeHead, conflicts, initialBranch)
+    fun save(
+        preMergeHead: String?,
+        conflicts: List<GitConflict>,
+        initialBranch: String? = null,
+        importHead: String? = null,
+    ) {
+        val pending = State(preMergeHead, conflicts, initialBranch, importHead)
         val stream = file.startWrite()
         try {
             stream.write(json.encodeToString(State.serializer(), pending).toByteArray(Charsets.UTF_8))

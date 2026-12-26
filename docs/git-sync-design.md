@@ -37,6 +37,7 @@ GitRepoLock.withLock + setPaused(true)（全程排他）
   → 在 Room 记录当前分支和 preMergeHead → mergeRemote（fetch + merge RESOLVE）
        ├─ 冲突：存 GitConflictStore，等待用户选择并提交合并
        └─ 合并提交完成（自动或手动）：从 preMergeHead..HEAD 的提交树读取任务、清单和标签完整差异
+           → 比较待回写任务的本地修订，若同步期间又改过同一 UUID，先保留两份版本并等待选择
            → 同一个 Room 事务应用差异并清除待回写标记 → broadcastRefresh() 通知界面刷新
   → mirror.flushUnderLock()（用合并后 DB 再对齐一次，writeIfChanged 消除往返差异）
   → stageAll + 有改动则 commit
@@ -45,6 +46,8 @@ finally: setPaused(false)（若有 pendingFlush 自动补刷）
 ```
 
 首次对账按 UUID 比较任务、清单和标签。相同 JSON 直接接受，只有远端存在的项目导入 Room，只有本地存在的项目在对账后镜像到工作区。双方都有同一 UUID 且内容不同的项目保存两份快照，由现有冲突页逐项选择。等待选择期间，Room 和 clone 的原始提交保留各自版本。应用选择时重新比较快照，再把远端选项和首次检查点写入同一个 Room 事务。若本地在等待期间有新编辑，冲突页刷新后再选择。
+
+常规同步用合并前提交里的任务 JSON 作为该 UUID 的修订快照，Room 检查点保存该提交。回写事务先比较当前 Room、快照和合并结果。本地与快照、合并结果都不同时，暂停整批回写并显示「保留本地」和「使用合并版本」。重试沿用原始快照，应用选择前再次比较。选择保留本地时，镜像会重新写出该任务，即使任务的修改时间没有变化。
 
 ### 3. 底部同步进度条展示与退出（`TaskListFragment`）
 - 运行中：收起显示当前主要步骤，点标题展开完整同步日志（可复制/分享）；点 `×` 仅隐藏本轮运行中的面板，下一轮新同步自动复位显示。
