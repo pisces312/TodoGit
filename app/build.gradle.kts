@@ -53,7 +53,6 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
         testInstrumentationRunner = "com.pisces312.todogit.TestRunner"
-        resValue("string", "opentasks_authority", "$applicationId.opentasks")
     }
 
     signingConfigs {
@@ -84,14 +83,6 @@ android {
             applicationIdSuffix = ".debug"
             val tasks_mapbox_key_debug: String? by project
             resValue("string", "mapbox_key", tasks_mapbox_key_debug ?: "")
-            // defaultConfig derives this from the base applicationId, ignoring
-            // applicationIdSuffix; without this override the debug build resolves the
-            // release app's OpenTasks provider and throws SecurityException.
-            resValue(
-                "string",
-                "opentasks_authority",
-                "${libs.versions.applicationId.get()}.debug.opentasks",
-            )
             enableUnitTestCoverage = project.hasProperty("coverage")
             enableAndroidTestCoverage = project.hasProperty("coverage")
         }
@@ -101,10 +92,6 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard.pro")
-            optimization.keepRules {
-                ignoreFrom("com.github.franmontiel:PersistentCookieJar")
-                ignoreFrom("com.github.tasks:ical4android")
-            }
             signingConfig = signingConfigs.getByName("release")
         }
         create("nonMinifiedRelease") {
@@ -204,22 +191,10 @@ dependencies {
     implementation(projects.kmp)
     baselineProfile(projects.baselineprofile)
     implementation(libs.kermit)
+    implementation("com.google.guava:guava:33.4.3-android")
     implementation(libs.androidx.navigation)
     implementation(libs.androidx.adaptive.navigation.android)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
-    implementation(libs.bitfire.ical4android) {
-        exclude(group = "commons-logging")
-        exclude(group = "org.json", module = "json")
-        exclude(group = "org.codehaus.groovy", module = "groovy")
-        exclude(group = "org.codehaus.groovy", module = "groovy-dateutil")
-        exclude(group = "org.slf4j", module = "slf4j-jdk14")
-    }
-    implementation(libs.dmfs.opentasks.provider) {
-        exclude("com.github.tasks.opentasks", "opentasks-contract")
-    }
-    implementation(libs.dmfs.rfc5545.datetime)
-    implementation(libs.dmfs.recur)
-    implementation(libs.dmfs.jems)
 
     implementation(libs.dagger.hilt)
     ksp(libs.dagger.hilt.compiler)
@@ -254,7 +229,6 @@ dependencies {
     implementation(libs.kotlinx.immutable)
     implementation(libs.kotlinx.serialization)
     implementation(libs.okhttp)
-    implementation(libs.persistent.cookiejar)
     implementation(libs.material)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material3.adaptive)
@@ -290,10 +264,6 @@ dependencies {
     implementation(libs.coil.svg)
     implementation(libs.coil.gif)
 
-    implementation(libs.ktor)
-    implementation(libs.ktor.client.logging)
-    implementation(libs.ktor.content.negotiation)
-    implementation(libs.ktor.serialization)
 
     // JGit for Git sync
     implementation("org.eclipse.jgit:org.eclipse.jgit:6.10.1.202505221210-r")

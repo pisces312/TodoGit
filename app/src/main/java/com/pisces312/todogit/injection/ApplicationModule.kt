@@ -29,13 +29,11 @@ import com.pisces312.todogit.billing.PurchaseState
 import com.pisces312.todogit.viewmodel.DrawerViewModel
 import com.pisces312.todogit.broadcast.ComposeRefreshBroadcaster
 import com.pisces312.todogit.analytics.Reporting
-import com.pisces312.todogit.auth.TasksServerEnvironment
 import com.pisces312.todogit.billing.Inventory
 import com.pisces312.todogit.billing.PlayPurchaseStore
 import com.pisces312.todogit.billing.PlayPurchaseVerifier
 import com.pisces312.todogit.billing.PlayPurchases
 import com.pisces312.todogit.broadcast.RefreshBroadcaster
-import com.pisces312.todogit.http.HttpClientFactory
 import com.pisces312.todogit.caldav.FileStorage
 import com.pisces312.todogit.analytics.Analytics
 import com.pisces312.todogit.analytics.CrashReporting
@@ -44,7 +42,6 @@ import com.pisces312.todogit.caldav.metadata.LocalTagMetadata
 import com.pisces312.todogit.caldav.metadata.TagMetadataEditor
 import com.pisces312.todogit.compose.drawer.DrawerConfiguration
 import com.pisces312.todogit.R
-import com.pisces312.todogit.data.OpenTaskDao
 import com.pisces312.todogit.data.TaskSaver
 import com.pisces312.todogit.data.dao.AlarmDao
 import com.pisces312.todogit.data.dao.Astrid2ContentProviderDao
@@ -367,15 +364,6 @@ class ApplicationModule {
     )
 
     @Provides
-    fun providesOpenTaskDao(
-        @ApplicationContext context: Context,
-        caldavDao: CaldavDao,
-    ): OpenTaskDao = OpenTaskDao(
-        context = context,
-        caldavDao = caldavDao,
-    )
-
-    @Provides
     @Singleton
     fun providesNotifier(notificationManager: com.pisces312.todogit.notifications.NotificationManager): Notifier =
         notificationManager
@@ -467,19 +455,9 @@ class ApplicationModule {
     @Singleton
     fun providesSyncAdapters(
         backgroundWork: BackgroundWork,
-        caldavDao: CaldavDao,
-        dirtyDao: DirtyDao,
-        openTaskDao: OpenTaskDao,
-        tasksPreferences: TasksPreferences,
-        refreshBroadcaster: RefreshBroadcaster,
         preferences: Preferences,
     ) = SyncAdapters(
         backgroundWork = backgroundWork,
-        caldavDao = caldavDao,
-        dirtyDao = dirtyDao,
-        openTaskListsActive = { openTaskDao.hasActiveLists() },
-        tasksPreferences = tasksPreferences,
-        refreshBroadcaster = refreshBroadcaster,
         coroutineContext = Executors.newSingleThreadExecutor().asCoroutineDispatcher(),
         gitSyncEnabled = { preferences.getBoolean(R.string.p_git_sync_enabled, false) },
     )
@@ -553,13 +531,6 @@ class ApplicationModule {
         taskCleanup: TaskCleanup,
     ) = TaskDeleter(deletionDao, taskDao, caldavDao, refreshBroadcaster, vtodoCache, tasksPreferences, taskCleanup)
 
-    @Provides
-    @Singleton
-    fun providesTasksServerEnvironment(
-        tasksPreferences: TasksPreferences,
-    ) = TasksServerEnvironment(
-        tasksPreferences = tasksPreferences,
-    )
 
     @Provides
     fun providesPebbleRefresher(

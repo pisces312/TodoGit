@@ -112,7 +112,6 @@ import com.pisces312.todogit.backup.GitSyncManager
 import com.pisces312.todogit.backup.GitSyncProgress
 import com.pisces312.todogit.backup.GitSyncResult
 import com.pisces312.todogit.backup.GitSyncStep
-import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity
 import com.pisces312.todogit.caldav.LocalListSettingsActivity
 import com.pisces312.todogit.compose.AlarmsDisabledBanner
 import com.pisces312.todogit.compose.FilterSelectionActivity.Companion.launch
@@ -127,7 +126,6 @@ import com.pisces312.todogit.data.db.Database
 import com.pisces312.todogit.data.db.SuspendDbUtils.chunkedMap
 import com.pisces312.todogit.data.entity.Task
 import com.pisces312.todogit.data.fetchTasks
-import com.pisces312.todogit.data.getAccountForNewList
 import com.pisces312.todogit.data.getOrCreateLocalAccount
 import com.pisces312.todogit.data.listSettingsClass
 import com.pisces312.todogit.data.open
@@ -955,8 +953,8 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                 val filter = filter as? CaldavFilter ?: return false
                 listSettingsRequest.launch(
                     Intent(activity, filter.account.listSettingsClass())
-                        .putExtra(BaseCaldavCalendarSettingsActivity.EXTRA_CALDAV_ACCOUNT, filter.account)
-                        .putExtra(BaseCaldavCalendarSettingsActivity.EXTRA_CALDAV_CALENDAR, filter.calendar)
+                        .putExtra(LocalListSettingsActivity.EXTRA_CALDAV_ACCOUNT, filter.account)
+                        .putExtra(LocalListSettingsActivity.EXTRA_CALDAV_CALENDAR, filter.calendar)
                 )
                 true
             }
@@ -1069,7 +1067,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
             val localAccount = caldavDao.getOrCreateLocalAccount()
             listSettingsRequest.launch(
                 Intent(activity, LocalListSettingsActivity::class.java)
-                    .putExtra(BaseCaldavCalendarSettingsActivity.EXTRA_CALDAV_ACCOUNT, localAccount)
+                    .putExtra(LocalListSettingsActivity.EXTRA_CALDAV_ACCOUNT, localAccount)
             )
         }
     }

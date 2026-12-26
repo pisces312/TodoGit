@@ -9,17 +9,12 @@ import com.todoroo.astrid.activity.MainActivity.Companion.LOAD_FILTER
 import com.todoroo.astrid.activity.MainActivity.Companion.OPEN_FILTER
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import com.pisces312.todogit.R
-import com.pisces312.todogit.analytics.Firebase
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.entity.CaldavAccount
 import com.pisces312.todogit.data.entity.Task
@@ -29,8 +24,6 @@ import com.pisces312.todogit.filters.SearchFilter
 import com.pisces312.todogit.filters.key
 import com.pisces312.todogit.preferences.DefaultFilterProvider
 import com.pisces312.todogit.preferences.TasksPreferences
-import com.pisces312.todogit.viewmodel.OnboardingRouting
-import com.pisces312.todogit.viewmodel.OnboardingState
 import com.pisces312.todogit.viewmodel.DrawerViewModel
 import timber.log.Timber
 import javax.inject.Inject
@@ -41,7 +34,6 @@ class MainActivityViewModel @Inject constructor(
     private val defaultFilterProvider: DefaultFilterProvider,
     @ApplicationContext private val applicationContext: Context,
     private val caldavDao: CaldavDao,
-    private val firebase: Firebase,
     private val tasksPreferences: TasksPreferences,
     val drawerViewModel: DrawerViewModel,
 ) : ViewModel() {
@@ -74,48 +66,14 @@ class MainActivityViewModel @Inject constructor(
 
     companion object {
         private const val EXTRA_TASK = "extra_task"
-        private const val KEY_WAS_IN_ONBOARDING = "was_in_onboarding"
-        private const val KEY_WAS_IN_CLOUD_ONBOARDING = "was_in_cloud_onboarding"
 
     }
 
-    val accountExists: Flow<Boolean>
-        get() = caldavDao.watchAccountExists()
-
-    val needsCloudOnboarding: StateFlow<Boolean?> =
-        tasksPreferences.flow(TasksPreferences.needsCloudOnboarding, false)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    private var wasInOnboarding: Boolean
-        get() = savedStateHandle[KEY_WAS_IN_ONBOARDING] ?: false
-        set(value) { savedStateHandle[KEY_WAS_IN_ONBOARDING] = value }
-
-    private var wasInCloudOnboarding: Boolean
-        get() = savedStateHandle[KEY_WAS_IN_CLOUD_ONBOARDING] ?: false
-        set(value) { savedStateHandle[KEY_WAS_IN_CLOUD_ONBOARDING] = value }
-
-    fun routeOnboarding(
-        hasAccount: Boolean?,
-        needsCloudOnboarding: Boolean?,
-        isImporting: Boolean,
-    ): OnboardingRouting {
-        val routing = com.pisces312.todogit.viewmodel.routeOnboarding(
-            OnboardingState(wasInOnboarding, wasInCloudOnboarding),
-            hasAccount,
-            needsCloudOnboarding,
-            isImporting,
-        )
-        wasInOnboarding = routing.state.wasInOnboarding
-        wasInCloudOnboarding = routing.state.wasInCloudOnboarding
-        return routing
+    /** Git-only mode: ensure a local list exists and go straight to the task list. */
+    suspend fun routeLocalOnly() {
+        caldavDao.getOrCreateLocalAccount()
     }
 
-    suspend fun logOnboardingComplete() {
-        if (!tasksPreferences.get(TasksPreferences.hasLoggedOnboardingComplete, false)) {
-            firebase.logEvent(R.string.event_onboarding_complete)
-            tasksPreferences.set(TasksPreferences.hasLoggedOnboardingComplete, true)
-        }
-    }
 
     init {
         drawerViewModel.setSelectedFilter(_state.value.filter)

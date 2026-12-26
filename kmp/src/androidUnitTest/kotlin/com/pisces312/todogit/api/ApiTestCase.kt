@@ -28,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import com.pisces312.todogit.analytics.Analytics
-import com.pisces312.todogit.caldav.metadata.TagMetadataSync
+import com.pisces312.todogit.caldav.metadata.TagMetadataEditor
 import com.pisces312.todogit.data.MergedGeofence
 import com.pisces312.todogit.data.TaskMover
 import com.pisces312.todogit.data.TaskSaver
@@ -61,8 +61,8 @@ abstract class ApiTestCase {
 
     protected val caldavDao: CaldavDao by lazy { db.caldavDao() }
 
-    private val tagMetadataSync: TagMetadataSync by lazy {
-        TagMetadataSync(caldavDao, db.tagDataDao(), mock(), mock(), TasksPreferences(InMemoryDataStore()))
+    private val tagMetadataEditor: TagMetadataEditor by lazy {
+        TagMetadataEditor(caldavDao, db.tagDataDao(), TasksPreferences(InMemoryDataStore()))
     }
 
     private class InMemoryDataStore : DataStore<Preferences> {
@@ -190,7 +190,7 @@ abstract class ApiTestCase {
                 caldavDao = caldavDao,
                 taskDeleter = taskDeleter,
             ),
-            tagMetadataEditor = tagMetadataSync,
+            tagMetadataEditor = tagMetadataEditor,
         )
     }
 

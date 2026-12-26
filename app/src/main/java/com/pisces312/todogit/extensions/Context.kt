@@ -20,7 +20,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.annotation.AnyRes
 import androidx.browser.customtabs.CustomTabsIntent
-import com.franmontiel.persistentcookiejar.persistence.SharedPrefsCookiePersistor
 import com.todoroo.andlib.utility.AndroidUtilities.atLeastS
 import com.pisces312.todogit.BuildConfig
 import com.pisces312.todogit.R
@@ -92,13 +91,6 @@ object Context {
             .path(res.toString())
             .build()
 
-    fun Context.cookiePersistor(key: String? = null) =
-        SharedPrefsCookiePersistor(
-            getSharedPreferences(
-                "CookiePersistence${key?.let { "_$it" } ?: ""}",
-                MODE_PRIVATE
-            )
-        )
 
     fun Context.hasNetworkConnectivity(): Boolean {
         return try {

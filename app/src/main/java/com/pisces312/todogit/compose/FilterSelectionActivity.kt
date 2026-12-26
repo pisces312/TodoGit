@@ -30,8 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.todoroo.astrid.activity.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
-import com.pisces312.todogit.auth.SignInActivity
-import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity.Companion.EXTRA_CALDAV_ACCOUNT
+import com.pisces312.todogit.caldav.LocalListSettingsActivity.Companion.EXTRA_CALDAV_ACCOUNT
 import com.pisces312.todogit.compose.pickers.SearchableFilterPicker
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.listSettingsClass
@@ -127,11 +126,7 @@ class FilterSelectionActivity : AppCompatActivity() {
                                 )
                             }
                         },
-                        onSignIn = {
-                            signInLauncher.launch(
-                                Intent(this@FilterSelectionActivity, SignInActivity::class.java)
-                            )
-                        },
+                        onSignIn = {},
                         onClick = { filter ->
                             when (filter) {
                                 is NavigationDrawerSubheader -> {

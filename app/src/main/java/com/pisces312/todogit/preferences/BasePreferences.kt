@@ -77,14 +77,6 @@ abstract class BasePreferences : ThemedInjectingAppCompatActivity(),
             getDrawable(R.drawable.ic_outline_arrow_back_24px)
         toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
-        lifecycleScope.launch {
-            tasksPreferences
-                .flow(TasksPreferences.needsCloudOnboarding, false)
-                .filter { it }
-                .first()
-            Timber.d("CloudOnboarding: needsCloudOnboarding=true, finishing ${this@BasePreferences::class.simpleName}")
-            finish()
-        }
     }
 
     abstract fun getRootTitle(): Int

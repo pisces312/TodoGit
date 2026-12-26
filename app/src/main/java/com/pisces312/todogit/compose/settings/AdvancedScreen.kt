@@ -20,8 +20,6 @@ import org.jetbrains.compose.resources.stringResource as kmpStringResource
 import com.pisces312.todogit.R
 import com.pisces312.todogit.themes.TasksIcons
 import todogit.kmp.generated.resources.Res
-import todogit.kmp.generated.resources.reset_trusted_certificates
-import todogit.kmp.generated.resources.reset_trusted_certificates_summary
 
 @Composable
 fun AdvancedScreen(
@@ -38,7 +36,6 @@ fun AdvancedScreen(
     onDeleteCompletedEvents: () -> Unit,
     onDeleteAllEvents: () -> Unit,
     onResetPreferences: () -> Unit,
-    onResetTrustedCertificates: () -> Unit,
     onDeleteTaskData: () -> Unit,
 ) {
     Column(
@@ -144,13 +141,6 @@ fun AdvancedScreen(
                 PreferenceRow(
                     title = stringResource(R.string.EPr_reset_preferences),
                     onClick = onResetPreferences,
-                )
-            }
-            SettingsItemCard(position = CardPosition.Middle) {
-                PreferenceRow(
-                    title = kmpStringResource(Res.string.reset_trusted_certificates),
-                    summary = kmpStringResource(Res.string.reset_trusted_certificates_summary),
-                    onClick = onResetTrustedCertificates,
                 )
             }
             SettingsItemCard(position = CardPosition.Last) {

@@ -68,12 +68,11 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource as composeStringResource
 import com.pisces312.todogit.R
 import com.pisces312.todogit.activities.TagSettingsActivity
-import com.pisces312.todogit.auth.SignInActivity
 import com.pisces312.todogit.billing.PurchaseActivity
 import com.pisces312.todogit.billing.PurchaseActivityViewModel.Companion.EXTRA_NAME_YOUR_PRICE
 import com.pisces312.todogit.billing.PurchaseActivityViewModel.Companion.EXTRA_SHOW_MORE_OPTIONS
 import com.pisces312.todogit.billing.PurchaseActivityViewModel.Companion.EXTRA_SOURCE
-import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity.Companion.EXTRA_CALDAV_ACCOUNT
+import com.pisces312.todogit.caldav.LocalListSettingsActivity.Companion.EXTRA_CALDAV_ACCOUNT
 import com.pisces312.todogit.caldav.LocalListSettingsActivity
 import com.pisces312.todogit.compose.drawer.DrawerItem
 import com.pisces312.todogit.compose.drawer.SearchButtonSize
@@ -313,14 +312,7 @@ fun HomeScreen(
                 onErrorClick = {
                     context.startActivity(Intent(context, MainPreferences::class.java))
                 },
-                onSignIn = {
-                    scope.launch {
-                        closeDrawer()
-                        context.startActivity(
-                            Intent(context, SignInActivity::class.java)
-                        )
-                    }
-                },
+                onSignIn = {},
                 onSortModeChange = drawerViewModel::setSortMode,
                 onReorder = drawerViewModel::setManualOrder,
                 searchButtonInset = searchButtonInset,

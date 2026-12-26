@@ -35,6 +35,11 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class LocalListSettingsActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_CALDAV_CALENDAR = "extra_caldav_calendar"
+        const val EXTRA_CALDAV_ACCOUNT = "extra_caldav_account"
+    }
+
     @Inject lateinit var defaultFilterProvider: DefaultFilterProvider
     @Inject lateinit var firebase: Firebase
 

@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import com.pisces312.todogit.R
 import com.pisces312.todogit.analytics.Reporting
 import com.pisces312.todogit.billing.PurchaseState
-import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity.Companion.EXTRA_CALDAV_ACCOUNT
-import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity.Companion.EXTRA_CALDAV_CALENDAR
+import com.pisces312.todogit.caldav.LocalListSettingsActivity.Companion.EXTRA_CALDAV_ACCOUNT
+import com.pisces312.todogit.caldav.LocalListSettingsActivity.Companion.EXTRA_CALDAV_CALENDAR
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.entity.CaldavAccount
 import com.pisces312.todogit.data.entity.CaldavCalendar

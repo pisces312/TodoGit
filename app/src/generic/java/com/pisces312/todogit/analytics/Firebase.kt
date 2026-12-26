@@ -6,7 +6,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.pisces312.todogit.R
 import com.pisces312.todogit.preferences.Preferences
 import com.pisces312.todogit.preferences.TasksPreferences
-import com.pisces312.todogit.viewmodel.TasksAccountViewModel.Companion.DEFAULT_TOS_VERSION
 import com.pisces312.todogit.time.DateTimeUtils2.currentTimeMillis
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
@@ -59,7 +58,7 @@ class Firebase @Inject constructor(
     private fun days(default: Long): Long =
         TimeUnit.DAYS.toMillis(default)
 
-    fun getTosVersion(): Int = DEFAULT_TOS_VERSION
+    fun getTosVersion(): Int = 0
 
     fun registerPrefChangeListener() {}
 

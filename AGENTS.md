@@ -7,9 +7,10 @@
 
 `pisces312/TodoGit` —— 已独立化为 **TodoGit**（原 Tasks.org fork，上游 `tasks/tasks`）。
 fork 定制：Git 同步（JGit + mwiede jsch）、设置导出/导入、debug 红图标与 `.debug` 包名、
-ABI splits、环境变量签名。**2026-11-21 决策：不再接收上游修改，改为独立项目、问题用 AI 自修复**；
-改名/改包名/去账户功能的方案见 `D:\workspace\design\TodoGit\todogit-independent-plan.md`，
-独立化改动在 `todogit-independent` 分支实现，随后合入 `main`。
+ABI splits、环境变量签名。**2026-11-21 决策：不再接收上游修改，改为独立项目、问题用 AI 自修复**。
+**2026-12-26 精简决策：应用只专注 Android + Git 同步**——已物理删除 CalDAV / Google / Etebase /
+Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `cert4android` 模块及 `jvm` target；
+仅保留本地清单（底层复用 `CaldavAccount` 表 `TYPE_LOCAL` 行，避免 Room 迁移破坏老用户数据）和 Git 同步。
 构建和测试在本机运行。正式版通过 `./build.sh` 生成签名 APK，再随对应 Git 标签发布到 GitHub Releases。
 
 **私有文档目录**：本项目设计/方案/调研等私有文档统一存放 `D:\workspace\design\TodoGit\`
@@ -40,9 +41,12 @@ ABI splits、环境变量签名。**2026-11-21 决策：不再接收上游修改
 4. **不再合并上游**（2026-11-21 决策）：不执行 `git merge upstream/main`，问题在本仓库用 AI 定位修复。
    历史合并约定见 [`docs/upstream-merge-conventions.md`](docs/upstream-merge-conventions.md)，仅作归档。
 5. 禁止把密钥、口令、keystore 内容写入仓库。
-6. debug 包名的三处契约（`opentasks_authority`、kmp 的 `APPLICATION_ID`、红图标与权限移除）
-   丢一处就会让 debug 包访问正式版的 provider 或让 Content Provider API 静默失效，
+6. debug 包名的两处契约（kmp 的 `APPLICATION_ID` 带 `.debug`、debug 红图标）
+   丢一处就会让 Content Provider API 静默失效或无法区分正式包，
    见 [`docs/architecture.md`](docs/architecture.md) 的"debug 变体的包名契约"一节。
+7. 改 `AndroidManifest.xml` 删除 provider 节点时只能逐个精确删目标 `<provider>`，**严禁按连续
+   `<provider>` 段批量删**：`InitializationProvider`（含禁 `WorkManagerInitializer` 自启的 meta-data）、
+   `FileProvider`、三个任务 ContentProvider 紧挨着 OpenTasks provider，误删会导致 lint 失败或功能失效。
 
 ## 索引
 

@@ -21,9 +21,8 @@ import timber.log.Timber
 /**
  * Runs a git sync (pull → export → commit → push) via [GitSyncManager].
  *
- * While running, [TasksPreferences.syncSource] reflects the triggering source so the
- * task list's pull-to-refresh spinner stays visible (USER_INITIATED has showIndicator=true).
- * Results are only reported to [GitSyncEvents] for user-initiated syncs.
+ * While running, progress is streamed to [GitSyncEvents] and rendered by the bottom
+ * progress bar on the task list. Snackbar results are only reported for user-initiated syncs.
  */
 @HiltWorker
 class GitSyncWorker @AssistedInject constructor(

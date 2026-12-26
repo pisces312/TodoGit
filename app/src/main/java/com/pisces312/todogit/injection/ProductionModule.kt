@@ -11,7 +11,6 @@ import com.pisces312.todogit.BuildConfig
 import com.pisces312.todogit.R
 import com.pisces312.todogit.backup.GitSyncManager
 import com.pisces312.todogit.caldav.FileStorage
-import com.pisces312.todogit.data.OpenTaskDao
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.db.Database
 import com.pisces312.todogit.data.db.setBundledDriver
@@ -69,7 +68,6 @@ internal class ProductionModule {
         preferences: Preferences,
         tasksPreferences: TasksPreferences,
         caldavDao: CaldavDao,
-        openTaskDao: OpenTaskDao,
         gitSyncManager: Provider<GitSyncManager>,
-    ): WorkManager = WorkManagerImpl(context, preferences, tasksPreferences, caldavDao, openTaskDao, gitSyncManager)
+    ): WorkManager = WorkManagerImpl(context, preferences, tasksPreferences, caldavDao, gitSyncManager)
 }

@@ -2,7 +2,6 @@ package com.pisces312.todogit.data
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import com.pisces312.todogit.caldav.TasksAccountDataRepository
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.entity.CaldavAccount
 import com.pisces312.todogit.data.entity.CaldavCalendar
@@ -66,10 +65,3 @@ private suspend fun CaldavDao.getLocalList(account: CaldavAccount): CaldavCalend
         ).apply {
             insert(this)
         }
-
-suspend fun CaldavDao.getAccountForNewList(
-    tasksAccountDataRepository: TasksAccountDataRepository,
-): CaldavAccount? {
-    val isTasksGuest = tasksAccountDataRepository.getAccountResponse()?.guest == true
-    return getAccounts().firstOrNull { !it.isOpenTasks && !(it.isTasksOrg && isTasksGuest) }
-}

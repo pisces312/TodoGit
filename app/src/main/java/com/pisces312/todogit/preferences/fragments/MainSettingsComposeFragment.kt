@@ -22,7 +22,6 @@ import com.pisces312.todogit.resources.getString
 import com.pisces312.todogit.analytics.Firebase
 import com.pisces312.todogit.billing.Inventory
 import com.pisces312.todogit.compose.settings.AndroidMainSettingsScreen
-import com.pisces312.todogit.compose.settings.ProCardState
 import com.pisces312.todogit.compose.settings.SettingsDestination
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.entity.CaldavAccount
@@ -69,18 +68,10 @@ class MainSettingsComposeFragment : Fragment() {
 
             AndroidMainSettingsScreen(
                 accounts = accounts,
-                proCardState = ProCardState.Donate,
-                environmentLabel = null,
                 showBackupWarning = showBackupWarning,
                 showWidgets = viewModel.supportsWidgets,
-                showProCard = true,
-                showAddAccount = false,
                 onAccountClick = { account -> handleAccountClick(account) },
-                onAddAccountClick = {},
                 onSettingsClick = { destination -> navigateToSettings(destination) },
-                onProCardClick = {
-                    requireContext().openUri(R.string.url_donate)
-                },
             )
         }
     }
@@ -130,6 +121,7 @@ class MainSettingsComposeFragment : Fragment() {
             SettingsDestination.HelpAndFeedback -> HelpAndFeedback()
             SettingsDestination.Debug -> Debug()
             SettingsDestination.McpServer -> return
+            SettingsDestination.GitSync -> GitSync()
         }
         viewLifecycleOwner.lifecycleScope.launch {
             activity.startPreference(

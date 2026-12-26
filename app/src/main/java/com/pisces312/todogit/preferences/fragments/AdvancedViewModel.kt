@@ -18,7 +18,6 @@ import com.pisces312.todogit.caldav.VtodoCache
 import com.pisces312.todogit.calendars.CalendarEventProvider
 import com.pisces312.todogit.data.dao.TaskDao
 import com.pisces312.todogit.data.db.Database
-import com.pisces312.todogit.etebase.EtebaseLocalCache
 import com.pisces312.todogit.files.FileHelper
 import com.pisces312.todogit.filters.Filter
 import com.pisces312.todogit.preferences.DefaultFilterProvider
@@ -170,7 +169,6 @@ class AdvancedViewModel @Inject constructor(
         viewModelScope.launch(NonCancellable) {
             context.deleteDatabase(database.name)
             vtodoCache.clear()
-            EtebaseLocalCache.clear(context.filesDir.absolutePath)
             kotlin.system.exitProcess(0)
         }
     }

@@ -63,10 +63,6 @@
 
   <uses-permission android:name="android.permission.GET_ACCOUNTS" tools:node="remove" />
 
-  <!-- ****************************** -->
-  <!-- Check DAVx5/EteSync sync state -->
-  <!-- ****************************** -->
-  <uses-permission android:name="android.permission.READ_SYNC_STATS" />
 
   <!-- ****************************** -->
   <uses-feature
@@ -167,11 +163,6 @@
     android:hasFragileUserData="true"
     android:localeConfig="@xml/locales_config">
 
-    <activity
-      android:name=".auth.SignInActivity"
-      android:theme="@style/TranslucentDialog"
-      android:windowSoftInputMode="stateHidden" >
-    </activity>
 
     <!-- ====================================================== Activities = -->
 
@@ -289,9 +280,6 @@
         android:name=".billing.PurchaseActivity"
         android:theme="@style/Tasks" />
 
-    <activity
-        android:name=".compose.accounts.AddAccountActivity"
-        android:theme="@style/Tasks" />
 
     
     <!-- ======================================================= Receivers = -->
@@ -386,22 +374,8 @@
         android:grantUriPermissions="true"
         tools:ignore="ExportedContentProvider" />
 
-    <receiver
-      android:name="org.dmfs.provider.tasks.TaskProviderBroadcastReceiver"
-      tools:node="remove"/>
 
-    <provider
-      android:name="org.dmfs.provider.tasks.TaskProvider"
-      android:authorities="org.dmfs.tasks"
-      tools:node="remove" />
 
-    <provider
-      android:name="org.dmfs.provider.tasks.TaskProvider"
-      android:authorities="${applicationId}.opentasks"
-      android:exported="true"
-      android:multiprocess="false"
-      android:readPermission="${applicationId}.permission.READ_TASKS"
-      android:writePermission="${applicationId}.permission.WRITE_TASKS"/>
 
     <!-- ========================================================= Plugins = -->
 
@@ -429,39 +403,20 @@
 
     <activity android:name=".backup.GitConflictsActivity" />
 
-    <activity
-      android:name=".caldav.CaldavSignInActivity"
-      android:theme="@style/Tasks"/>
 
-    <activity
-      android:name=".etebase.EtebaseSignInActivity"
-      android:theme="@style/Tasks" />
 
-    <activity
-      android:name=".caldav.CaldavCalendarSettingsActivity"
-      android:theme="@style/Tasks"/>
 
     <activity
       android:name=".caldav.LocalListSettingsActivity"
       android:theme="@style/Tasks"/>
 
-    <activity
-      android:name=".opentasks.OpenTasksListSettingsActivity"
-      android:theme="@style/Tasks"/>
 
     <activity
       android:name=".activities.PlaceSettingsActivity"
       android:theme="@style/Tasks" />
 
-    <activity android:name=".activities.GoogleTaskListSettingsActivity"/>
 
-    <activity
-      android:name="com.todoroo.astrid.gtasks.auth.GtasksLoginActivity"
-      android:theme="@style/TranslucentDialog"/>
 
-    <activity
-      android:name=".drive.DriveLoginActivity"
-      android:theme="@style/TranslucentDialog" />
 
     <activity
       android:name=".voice.VoiceCommandActivity"
@@ -631,9 +586,6 @@
 
     <activity android:name=".tags.TagPickerActivity" />
 
-    <activity
-      android:name=".etebase.EtebaseCalendarSettingsActivity"
-      android:theme="@style/Tasks" />
 
     <activity
       android:name=".preferences.MainPreferences"

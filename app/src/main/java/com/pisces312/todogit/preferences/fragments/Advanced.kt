@@ -14,7 +14,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.fragment.compose.content
 import androidx.lifecycle.lifecycleScope
-import at.bitfire.cert4android.CustomCertStore
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,9 +31,6 @@ import com.pisces312.todogit.resources.getString
 import com.pisces312.todogit.themes.TasksSettingsTheme
 import com.pisces312.todogit.themes.Theme
 import todogit.kmp.generated.resources.Res
-import todogit.kmp.generated.resources.reset_trusted_certificates
-import todogit.kmp.generated.resources.reset_trusted_certificates_summary
-import todogit.kmp.generated.resources.trusted_certificates_reset
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -94,7 +90,6 @@ class Advanced : Fragment() {
                 onDeleteCompletedEvents = { viewModel.openDeleteCompletedDialog() },
                 onDeleteAllEvents = { viewModel.openDeleteAllDialog() },
                 onResetPreferences = { viewModel.openResetDialog() },
-                onResetTrustedCertificates = { viewModel.openResetCertificatesDialog() },
                 onDeleteTaskData = { viewModel.openDeleteDataDialog() },
             )
 
@@ -185,31 +180,6 @@ class Advanced : Fragment() {
                 )
             }
 
-            if (viewModel.showResetCertificatesDialog) {
-                AlertDialog(
-                    onDismissRequest = { viewModel.dismissResetCertificatesDialog() },
-                    text = { Text(kmpStringResource(Res.string.reset_trusted_certificates_summary)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            viewModel.dismissResetCertificatesDialog()
-                            val context = requireContext().applicationContext
-                            lifecycleScope.launch {
-                                withContext(Dispatchers.IO) {
-                                    CustomCertStore.getInstance(context).clearUserDecisions()
-                                }
-                                context.toast(getString(Res.string.trusted_certificates_reset))
-                            }
-                        }) {
-                            Text(kmpStringResource(Res.string.reset_trusted_certificates))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { viewModel.dismissResetCertificatesDialog() }) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                    },
-                )
-            }
 
             if (viewModel.showDeleteDataDialog) {
                 AlertDialog(

@@ -1,7 +1,6 @@
 package com.pisces312.todogit.backup
 
 import androidx.documentfile.provider.DocumentFile
-import com.pisces312.todogit.drive.DriveFile
 import com.pisces312.todogit.time.DateTime
 import java.util.regex.Pattern
 
@@ -17,10 +16,6 @@ object BackupConstants {
 
     fun getTimestamp(file: java.io.File): Long {
         return getTimestampFromFilename(file.name) ?: file.lastModified()
-    }
-
-    fun getTimestamp(file: DriveFile): Long? {
-        return getTimestampFromFilename(file.name ?: "") ?: file.modifiedTime
     }
 
     fun getTimestamp(file: DocumentFile): Long {

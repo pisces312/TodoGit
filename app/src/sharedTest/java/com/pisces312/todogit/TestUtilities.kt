@@ -12,8 +12,6 @@ import com.pisces312.todogit.extensions.Context.is24HourOverride
 import com.pisces312.todogit.icalendar.VTodo
 import com.pisces312.todogit.icalendar.parseVTodos
 import com.pisces312.todogit.preferences.Preferences
-import com.pisces312.todogit.sync.microsoft.MicrosoftConverter.applyRemote
-import com.pisces312.todogit.sync.microsoft.Tasks
 import com.pisces312.todogit.time.DateTime
 import java.io.StringReader
 import java.nio.file.Files
@@ -88,19 +86,6 @@ object TestUtilities {
     }
 
     fun icalendarFromFile(path: String): VTodo = parseVTodos(readFile(path)).single()
-
-    fun mstodo(
-        path: String,
-        task: Task = Task(),
-        defaultPriority: Int = Task.Priority.NONE,
-    ): Pair<Task, Tasks.Task> {
-        val remote = mstodoFromFile(path)
-        task.applyRemote(remote, defaultPriority)
-        return Pair(task, remote)
-    }
-
-    private fun mstodoFromFile(path: String): Tasks.Task =
-        json.decodeFromString<Tasks>(readFile(path)).value.first()
 
     fun readFile(path: String): String {
         val uri = javaClass.classLoader?.getResource(path)?.toURI()

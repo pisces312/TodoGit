@@ -33,11 +33,6 @@ kotlin {
             freeCompilerArgs.addAll("-P", "plugin:org.jetbrains.kotlin.parcelize:additionalAnnotation=com.pisces312.todogit.CommonParcelize")
         }
     }
-    jvm {
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(libs.versions.jdk.get()))
-        }
-    }
     sourceSets {
         commonMain.dependencies {
             api(libs.androidx.room3)
@@ -49,16 +44,7 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
-        val nonAndroidTest by creating {
-            dependsOn(commonTest.get())
-            kotlin.srcDir(generateTestConfig)
-            dependencies {
-                implementation(libs.androidx.room3.testing)
-            }
-        }
-        jvmTest.get().dependsOn(nonAndroidTest)
     }
-    task("testClasses")
 }
 android {
     namespace = "com.pisces312.todogit.data"
@@ -106,5 +92,4 @@ room3 {
 
 dependencies {
     add("kspAndroid", libs.androidx.room3.compiler)
-    add("kspJvm", libs.androidx.room3.compiler)
 }

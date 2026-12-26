@@ -271,7 +271,7 @@ class Upgrader @Inject constructor(
     }
 
     private suspend fun removeDuplicateTags() {
-        val tagsByUuid: ListMultimap<String, TagData> = Multimaps.index(tagDataDao.tagDataOrderedByName()) { it!!.remoteId }
+        val tagsByUuid: ListMultimap<String, TagData> = Multimaps.index(tagDataDao.tagDataOrderedByName()) { it!!.remoteId.orEmpty() }
         for (uuid in tagsByUuid.keySet()) {
             removeDuplicateTagData(tagsByUuid[uuid])
             removeDuplicateTagMetadata(uuid)

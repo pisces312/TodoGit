@@ -6,31 +6,28 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 import com.pisces312.todogit.BuildConfig
-import com.pisces312.todogit.auth.TasksServerEnvironment
 import com.pisces312.todogit.data.entity.Place
-import com.pisces312.todogit.http.HttpClientFactory
-import com.pisces312.todogit.http.HttpException
 import com.pisces312.todogit.location.GeocoderMapbox.Companion.asCoordinates
 import javax.inject.Inject
 
-class GeocoderNominatim @Inject constructor(
-        private val httpClientFactory: HttpClientFactory,
-        private val environment: TasksServerEnvironment,
-) : Geocoder {
+class GeocoderNominatim @Inject constructor() : Geocoder {
+
+    private val client by lazy { OkHttpClient() }
 
     override suspend fun reverseGeocode(mapPosition: MapPosition): Place? =
             withContext(Dispatchers.IO) {
-                val client = httpClientFactory.newClient(foreground = true)
-                val url = "${environment.nominatimUrl}/reverse?format=geocodejson&lat=${mapPosition.latitude}&lon=${mapPosition.longitude}"
+                val url = "https://nominatim.openstreetmap.org/reverse?format=geocodejson&lat=${mapPosition.latitude}&lon=${mapPosition.longitude}"
                 val response = client.newCall(
                         Request.Builder().get().url(url).addHeader(USER_AGENT, UA_VALUE).build()
                 ).execute()
                 if (response.isSuccessful) {
                     response.body?.string()?.let { jsonToPlace(it) }
                 } else {
-                    throw HttpException(response.code, response.message)
+                    throw IOException("Nominatim HTTP ${response.code}")
                 }
             }
 

@@ -23,57 +23,22 @@ kotlin {
             freeCompilerArgs.addAll("-P", "plugin:org.jetbrains.kotlin.parcelize:additionalAnnotation=com.pisces312.todogit.CommonParcelize")
         }
     }
-    jvm {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.fromTarget(libs.versions.jdk.get()))
-        }
-    }
     sourceSets {
-        val jvmCommonMain by creating {
-            dependsOn(commonMain.get())
-        }
         androidMain {
-            dependsOn(jvmCommonMain)
             dependencies {
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.sqlite)
                 implementation(libs.androidx.ui.tooling.preview.android)
-                implementation(libs.bitfire.ical4android.get().toString()) {
-                    exclude(group = "commons-logging")
-                    exclude(group = "org.json", module = "json")
-                    exclude(group = "org.codehaus.groovy", module = "groovy")
-                    exclude(group = "org.codehaus.groovy", module = "groovy-dateutil")
-                    exclude(group = "org.slf4j", module = "slf4j-jdk14")
-                }
-                implementation(libs.persistent.cookiejar)
                 implementation(libs.pebblekit)
-                implementation(libs.dmfs.opentasks.provider.get().toString()) {
-                    exclude("com.github.tasks.opentasks", "opentasks-contract")
-                }
-                implementation(libs.dmfs.rfc5545.datetime)
-                implementation(libs.dmfs.recur)
-                implementation(libs.dmfs.jems)
-            }
-        }
-        jvmMain {
-            dependsOn(jvmCommonMain)
-            dependencies {
-                implementation(libs.xpp3)
+                api(libs.ical4j)
+                api(libs.okhttp)
+                compileOnly(libs.slf4j.api)
+                compileOnly(libs.xpp3)
             }
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
-            implementation(libs.ktor.client.mock)
-        }
-        val jvmTest by getting {
-            dependencies {
-                implementation(libs.junit)
-                implementation(libs.mockito.kotlin)
-                implementation(libs.androidx.room3)
-                implementation(libs.androidx.sqlite)
-                implementation(libs.okhttp.mockwebserver)
-            }
         }
         val androidUnitTest by getting {
             dependencies {
@@ -84,31 +49,15 @@ kotlin {
                 implementation(libs.androidx.sqlite)
             }
         }
-        jvmCommonMain.dependencies {
-            api(libs.ical4j)
-            api(libs.google.api.tasks)
-            api(libs.okhttp)
-            implementation(libs.ktor.client.okhttp)
-            compileOnly(libs.slf4j.api)
-            compileOnly(libs.xpp3)
-        }
         commonMain.dependencies {
-            api(projects.cert4android)
             implementation(projects.data)
             implementation(libs.androidx.sqlite)
             api(libs.okio)
-            api(libs.dav4kmp)
-            api(libs.ktor.client.core)
-            implementation(libs.ktor.client.auth)
-            implementation(libs.ktor.client.logging)
-            implementation(libs.ktor.content.negotiation)
-            implementation(libs.ktor.serialization)
             api(compose.components.resources)
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.runtime)
             implementation(libs.jetbrains.compose.ui.tooling.preview)
-            implementation(libs.confettikit)
             implementation(libs.androidx.datastore)
             implementation(libs.androidx.lifecycle.viewmodel.compose)
             implementation(libs.kermit)
@@ -116,10 +65,8 @@ kotlin {
             implementation(libs.kotlinx.immutable)
             implementation(libs.kotlinx.serialization)
             implementation(libs.material.kolor)
-            implementation(libs.qrose)
         }
     }
-    tasks.register("testClasses")
 }
 
 fun registerBuildConfig(objectName: String) = tasks.register("generate${objectName}") {
@@ -156,19 +103,12 @@ fun registerBuildConfig(objectName: String) = tasks.register("generate${objectNa
     }
 }
 
-val generateJvmBuildConfig = registerBuildConfig("JvmBuildConfig")
-
-kotlin.sourceSets.named("jvmMain") {
-    kotlin.srcDir(generateJvmBuildConfig)
-}
-
 val prepareCommonComposeResources = tasks.register<Sync>("prepareCommonComposeResources") {
     into(layout.buildDirectory.dir("generated/commonComposeResources"))
     from(layout.projectDirectory.dir("src/commonMain/composeResources"))
     into("files") {
         from(rootProject.layout.projectDirectory.file("LICENSE")) { rename { "gpl-3.0.txt" } }
         from(rootProject.layout.projectDirectory.file("NOTICE")) { rename { "notice.txt" } }
-        from(rootProject.layout.projectDirectory.file("cert4android/LICENSE")) { rename { "mpl-2.0.txt" } }
     }
 }
 

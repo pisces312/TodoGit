@@ -8,7 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.pisces312.todogit.broadcast.RefreshBroadcaster
 import com.pisces312.todogit.activities.TagSettingsActivity
-import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity.Companion.EXTRA_CALDAV_ACCOUNT
+import com.pisces312.todogit.caldav.LocalListSettingsActivity.Companion.EXTRA_CALDAV_ACCOUNT
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.listSettingsClass
 import com.pisces312.todogit.dialogs.NewFilterDialog

@@ -8,16 +8,14 @@
 |---|---|
 | `app/` | 主 Android 应用（UI、注入、备份、Git 同步等 fork 定制集中在这里） |
 | `data/` | 数据层（Room DB、DAO、实体） |
-| `composeApp/` | Android Compose UI 应用（`fdroid` 变体） |
-| `kmp/` | KMP 共享代码（CalDAV、ical、API provider、过滤器、时间格式化等） |
+| `kmp/` | 共享代码（Git/iCalendar 处理、本地清单、API provider、过滤器、时间格式化等） |
 | `icons/` | 应用图标资源 |
 
-`composeApp` 的目标：`androidTarget`（`fdroid` 变体）；`kmp`、`data`、`cert4android` 保留 `jvm` 目标用于运行单元测试。
+2026-12-26 精简后：**仅保留 Android**，已删除 `composeApp` 与 `cert4android` 模块，`kmp` 和 `data` 不再有 `jvm` target（原 `jvmCommonMain` 的实现已并入 `androidMain`）。
 
 ## 构建变体与交付
 
 - `generic` —— 唯一交付变体，无 Google 服务。
-- `composeApp` 使用 `fdroid` 变体，独立于 `app` 构建。
 
 正式版只出 `generic` + `arm64-v8a`，命令与产物路径见
 [`build-and-environment.md`](build-and-environment.md#交付形态固定)。
@@ -32,42 +30,34 @@ source set：
 - DI：Hilt / Dagger
 - 数据库：Room 3（`androidx.room3`）+ KSP
 - UI：Compose 与 ViewBinding/DataBinding 混合
-- 网络：Ktor + OkHttp
-- 同步：JGit（Git 同步，fork 定制）、Google Tasks API、CalDAV、Etebase
+- 网络：OkHttp（仅用于地理编码等本地辅助功能，Ktor 已移除）
+- 同步：JGit（唯一同步方式；CalDAV、Google Tasks、Etebase、Microsoft To Do、OpenTasks 同步与账号体系均已物理删除，仅保留底层 Room 表结构以兼容本地数据）
 
 ## debug 变体的包名契约（fork 定制，容易踩）
 
-debug 包名是 `com.pisces312.todogit.debug`（`applicationIdSuffix = ".debug"`），可与正式版共存。以下三处
-**必须同时成立**，否则 debug 包会去访问正式版的 provider / Content Provider API 会静默失效：
+debug 包名是 `com.pisces312.todogit.debug`（`applicationIdSuffix = ".debug"`），可与正式版共存。以下两处
+**必须同时成立**，否则 Content Provider API 会静默失效：
 
-1. `app/build.gradle.kts` 的 `buildTypes.debug` 保留
-   `resValue("string", "opentasks_authority", "<applicationId>.debug.opentasks")`。
-   上游 `defaultConfig` 的 `resValue` 在配置期求值，只等于基础包名；且
-   **`src/debug/res/values/*.xml` 覆盖不了 `resValue`**。
-2. `kmp/build.gradle.kts` 的 `android.buildTypes.debug` 保留
+1. `kmp/build.gradle.kts` 的 `android.buildTypes.debug` 保留
    `buildConfigField("String", "APPLICATION_ID", "\"<base>.debug\"")`。
    library 模块不吃 app 的 `applicationIdSuffix`，少了它 `TasksContract.AUTHORITY` /
    `PERMISSION_*` 在 debug 包里仍指向 `com.pisces312.todogit.api`，与合并清单注册的
    `com.pisces312.todogit.debug.api` 不一致，`TasksApiProvider` 的 `UriMatcher` 匹配不上。
-3. `app/src/debug/AndroidManifest.xml` 保留红图标 `@mipmap/ic_launcher_red`（含
-   `activity-alias` 的 `tools:replace`）与 dmfs 硬编码权限的 `tools:node="remove"`。
+2. `app/src/debug/AndroidManifest.xml` 保留红图标 `@mipmap/ic_launcher_red`（含
+   `activity-alias` 的 `tools:replace`）。
 
-合并上游之后的必查项见 [`upstream-merge-conventions.md`](upstream-merge-conventions.md) 5.1 / 5.2。
+（`opentasks_authority` 契约随 OpenTasks provider 一起于 2026-12-26 移除。）
 
 ## 任务列表 UI 的接线（排查 UI 问题前必读，2026-10-27 确认）
 
-手机 APK 的任务列表**不是** composeApp 的 KMP UI：
+手机 APK 的任务列表使用 View 体系（非 Compose）：
 
 - launcher `activity-alias com.todoroo.astrid.activity.TaskListActivity`（app manifest，enabled）
   → `com.todoroo.astrid.activity.MainActivity` → NavHost `HomeDestination`
   → `HomeScreen.kt`（`ListDetailPaneScaffold`）→ list pane 内嵌 `TaskListFragment`（RecyclerView）
   → `TaskViewHolder` + `task_adapter_row.xml`；detail pane 是 `TaskEditFragment`。
-- `app` 模块只依赖 `data` + `kmp`，**不依赖 composeApp**；`composeApp` 是独立的 Android Compose
-  应用（`fdroid` 变体），其 `App.kt` / `TaskRow.kt` 不在主 APK 里。**对着 TaskRow.kt 分析手机 UI
-  是错的**（2026-10-27 踩过：把 KMP UI 当成了生效实现）。
-- 上游正在把 Android 迁往 KMP UI；迁移完成前 UI 定制都落在 `TaskViewHolder` /
-  `task_adapter_row.xml`，切换后需要在新 `TaskRow` 复刻（轻交互定制复刻成本低，
-  长按/滑动类重交互在上游迁移期不建议做）。
+- `app` 模块只依赖 `data` + `kmp`；`composeApp` 模块已删除。UI 定制都落在
+  `TaskViewHolder` / `task_adapter_row.xml`。
 
 行内既有交互（评估新入口前先核对，勿冲突）：
 

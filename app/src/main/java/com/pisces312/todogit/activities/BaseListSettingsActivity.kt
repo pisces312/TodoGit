@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import com.pisces312.todogit.R
 import com.pisces312.todogit.analytics.Firebase
 import com.pisces312.todogit.billing.Inventory
-import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity
+import com.pisces312.todogit.caldav.LocalListSettingsActivity
 import com.pisces312.todogit.billing.PurchaseActivity
 import com.pisces312.todogit.billing.PurchaseActivityViewModel
 import com.pisces312.todogit.compose.DeleteButton

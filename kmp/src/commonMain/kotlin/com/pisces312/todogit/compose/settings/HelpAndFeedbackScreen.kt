@@ -41,7 +41,6 @@ import todogit.kmp.generated.resources.version_string
 private enum class AboutDocument(val fileName: String) {
     Gpl("gpl-3.0.txt"),
     Notice("notice.txt"),
-    Mpl("mpl-2.0.txt"),
     GitSync("git-sync-licenses.txt"),
 }
 
@@ -121,12 +120,6 @@ fun HelpAndFeedbackScreen(
                 onClick = { openDocument = AboutDocument.Notice },
             )
             PreferenceRow(
-                title = "MPL-2.0",
-                summary = "cert4android",
-                icon = TasksIcons.DESCRIPTION,
-                onClick = { openDocument = AboutDocument.Mpl },
-            )
-            PreferenceRow(
                 title = gitSyncTitle,
                 summary = "JGit / JSch",
                 icon = TasksIcons.DESCRIPTION,
@@ -145,7 +138,6 @@ fun HelpAndFeedbackScreen(
         val title = when (document) {
             AboutDocument.Gpl -> "GPL-3.0"
             AboutDocument.Notice -> noticeTitle
-            AboutDocument.Mpl -> "MPL-2.0"
             AboutDocument.GitSync -> gitSyncTitle
         }
         AlertDialog(

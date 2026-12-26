@@ -26,6 +26,7 @@ import todogit.kmp.generated.resources.EPr_edit_screen_options
 import todogit.kmp.generated.resources.add_account
 import todogit.kmp.generated.resources.backup_BPr_header
 import todogit.kmp.generated.resources.date_and_time
+import todogit.kmp.generated.resources.git_sync_title
 import todogit.kmp.generated.resources.debug
 import todogit.kmp.generated.resources.about
 import todogit.kmp.generated.resources.mcp_server
@@ -66,6 +67,8 @@ sealed class SettingsDestination(val titleRes: StringResource) : SettingsPane {
     data object HelpAndFeedback : SettingsDestination(Res.string.about)
     @CommonParcelize
     data object Debug : SettingsDestination(Res.string.debug)
+    @CommonParcelize
+    data object GitSync : SettingsDestination(Res.string.git_sync_title)
 }
 
 @CommonParcelize
@@ -92,19 +95,13 @@ data class OpenTaskAccountSettingsPane(val accountId: Long) : SettingsPane
 @Composable
 fun MainSettingsScreen(
     accounts: List<CaldavAccount>,
-    proCardState: ProCardState?,
-    environmentLabel: String? = null,
     showBackupWarning: Boolean,
     showWidgets: Boolean,
     showNotifications: Boolean = true,
     showMcpServer: Boolean = false,
-    showProCard: Boolean = true,
-    showAddAccount: Boolean = true,
     isDebug: Boolean = false,
     onAccountClick: (CaldavAccount) -> Unit,
-    onAddAccountClick: () -> Unit,
     onSettingsClick: (SettingsDestination) -> Unit,
-    onProCardClick: () -> Unit,
     bottomContent: @Composable () -> Unit = {},
 ) {
     Column(
@@ -115,43 +112,21 @@ fun MainSettingsScreen(
     ) {
         Spacer(modifier = Modifier.height(SettingsContentPadding))
 
-        // Pro/tasks.org card
-        if (showProCard && proCardState != null) {
-            AccountSettingsCard(
-                state = proCardState,
-                onClick = onProCardClick,
-                modifier = Modifier.padding(horizontal = SettingsContentPadding),
-                environmentLabel = environmentLabel,
-            )
-            Spacer(modifier = Modifier.height(SettingsContentPadding))
-        }
-
-        // Accounts card group
-        val hasTasksOrg = proCardState is ProCardState.TasksOrgAccount
-        if (accounts.isNotEmpty() || (showAddAccount && !hasTasksOrg)) {
-            val totalAccountItems = accounts.size + if (showAddAccount && !hasTasksOrg) 1 else 0
+        // Local lists card group (remote accounts removed; Git sync lives in Settings)
+        val localAccounts = accounts.filter { it.isLocalList }
+        if (localAccounts.isNotEmpty()) {
+            val totalAccountItems = localAccounts.size
             Column(
                 modifier = Modifier.padding(horizontal = SettingsContentPadding),
                 verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
             ) {
-                accounts.forEachIndexed { index, account ->
+                localAccounts.forEachIndexed { index, account ->
                     SettingsItemCard(
                         position = CardPosition.forIndex(index, totalAccountItems),
                     ) {
                         AccountRow(
                             account = account,
                             onClick = { onAccountClick(account) },
-                        )
-                    }
-                }
-                if (showAddAccount && !hasTasksOrg) {
-                    SettingsItemCard(
-                        position = if (accounts.isEmpty()) CardPosition.Only else CardPosition.Last,
-                    ) {
-                        PreferenceRow(
-                            title = stringResource(Res.string.add_account),
-                            icon = TasksIcons.ADD,
-                            onClick = onAddAccountClick
                         )
                     }
                 }

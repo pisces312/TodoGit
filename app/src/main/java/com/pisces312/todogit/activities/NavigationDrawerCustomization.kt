@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import com.pisces312.todogit.LocalBroadcastManager
 import com.pisces312.todogit.R
 import com.pisces312.todogit.analytics.Firebase
-import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity
+import com.pisces312.todogit.caldav.LocalListSettingsActivity
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.dao.FilterDao
 import com.pisces312.todogit.data.dao.LocationDao
@@ -137,8 +137,8 @@ class NavigationDrawerCustomization : ThemedInjectingAppCompatActivity(), Toolba
         when (item) {
             is CaldavFilter ->
                 Intent(this@NavigationDrawerCustomization, item.account.listSettingsClass())
-                        .putExtra(BaseCaldavCalendarSettingsActivity.EXTRA_CALDAV_CALENDAR, item.calendar)
-                        .putExtra(BaseCaldavCalendarSettingsActivity.EXTRA_CALDAV_ACCOUNT, item.account)
+                        .putExtra(LocalListSettingsActivity.EXTRA_CALDAV_CALENDAR, item.calendar)
+                        .putExtra(LocalListSettingsActivity.EXTRA_CALDAV_ACCOUNT, item.account)
                         .apply { startActivity(this) }
             is CustomFilter ->
                 Intent(this, FilterSettingsActivity::class.java)

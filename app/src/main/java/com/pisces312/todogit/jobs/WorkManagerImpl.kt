@@ -23,7 +23,6 @@ import com.todoroo.andlib.utility.AndroidUtilities.atLeastS
 import com.pisces312.todogit.BuildConfig
 import com.pisces312.todogit.R
 import com.pisces312.todogit.backup.GitSyncManager
-import com.pisces312.todogit.data.OpenTaskDao
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.entity.CaldavAccount
 import com.pisces312.todogit.data.entity.Task
@@ -55,7 +54,6 @@ class WorkManagerImpl(
     private val preferences: Preferences,
     private val tasksPreferences: TasksPreferences,
     private val caldavDao: CaldavDao,
-    private val openTaskDao: OpenTaskDao,
     // Provider breaks the Dagger cycle:
     // NotificationManager → TaskCleanup → TaskDeleter → GitTaskImporter → GitSyncManager → WorkManager
     private val gitSyncManager: Provider<GitSyncManager>,

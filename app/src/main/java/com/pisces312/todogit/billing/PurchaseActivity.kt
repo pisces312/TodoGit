@@ -14,7 +14,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import com.pisces312.todogit.analytics.Firebase
 import com.pisces312.todogit.analytics.logCloudOnboarding
-import com.pisces312.todogit.auth.SignInActivity
 import com.pisces312.todogit.compose.PurchaseScreen
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.preferences.TasksPreferences
@@ -66,11 +65,7 @@ class PurchaseActivity : AppCompatActivity() {
                             finish()
                         }
                     },
-                    onSignIn = {
-                        signInLauncher.launch(
-                            Intent(this@PurchaseActivity, SignInActivity::class.java)
-                        )
-                    },
+                    onSignIn = {},
                     existingSubscriber = inventory.hasPro && !inventory.hasTasksSubscription,
                     hasTasksAccount = inventory.hasTasksAccount,
                 )
