@@ -25,7 +25,7 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
   原「备份」已改名为 **本地备份 / Local backup**（`backup_BPr_header`，`Backups()`，只含本地 JSON 备份/导入、
   自动备份、设置导入导出），备份页内的 Git 同步卡片已移除；设置页顶部的「本地清单」账户卡片组也已删除
   （清单管理走侧栏底部「管理任务清单」进入清单设置）。`SettingsDestination.McpServer` 路由当前保留但点击不跳转。
-- **版本与发布**：`version.properties` 维护 `VERSION_NAME` / `VERSION_CODE`（当前 `1.0.0` / `1000000`）。
+- **版本与发布**：`version.properties` 维护 `VERSION_NAME` / `VERSION_CODE`（当前 `1.1.0` / `1010000`）。
   正式版通过 `./build.sh` 生成签名 APK；版本号升级、打标签、push、上传 GitHub Releases 都只在用户明确要求时执行。
 
 **私有文档目录**：本项目设计/方案/调研等私有文档统一存放 `D:\workspace\design\TodoGit\`

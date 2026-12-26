@@ -193,10 +193,10 @@
     <string name="preferences_advanced">Advanced</string>
     <string name="debug">Debug</string>
     <string name="about">About</string>
-    <string name="about_product_title">Free task manager for Android</string>
-    <string name="about_product_summary">Manage your tasks offline without an app account.</string>
-    <string name="about_fork_features_title">Added in TodoGit</string>
-    <string name="about_fork_features">• Git sync to your own repository over SSH\n• Edit task and subtask titles in place\n• Add subtasks from the list and clear completed ones in one action\n• Set a default priority per list\n• Export and import app settings</string>
+    <string name="about_product_title">Lightweight local lists, built around Git sync</string>
+    <string name="about_product_summary">A focused Android-only task manager centered on local task lists and Git sync. Cloud accounts, third-party sync services, and subscriptions have been removed to keep the app lean and fast. Tasks live on your device, work fully offline without sign-in, and sync to a Git repository you control when you choose.</string>
+    <string name="about_fork_features_title">Core features</string>
+    <string name="about_fork_features">• Git sync over SSH: one readable JSON file per task, list, and tag in your own repository\n• Reliable merging: incremental working-tree mirroring, immutable UUIDs, conflict resolution, and workspace rebuild\n• Local-first lists: offline-ready with no accounts, cloud lock-in, or subscriptions\n• Lean and lightweight: Android-only build with cloud sync modules, desktop targets, and unused locales removed\n• Fast editing: inline titles, quick subtasks, clear completed subtasks, and per-list default priority\n• Effortless navigation: two-stage edge-swipe drawer, Back returns to the previous list, pull-to-sync tip, and toolbar guide</string>
     <string name="about_source_code">TodoGit source code</string>
     <string name="about_source_summary">Adapted and independently maintained by pisces312</string>
     <string name="about_upstream_summary">Original project by Alex Baker and contributors, based on Astrid</string>

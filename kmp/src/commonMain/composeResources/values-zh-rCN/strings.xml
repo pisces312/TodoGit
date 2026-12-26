@@ -163,10 +163,10 @@
     <string name="backup_BPr_header">本地备份</string>
     <string name="preferences_advanced">高级</string>
     <string name="about">关于</string>
-    <string name="about_product_title">免费的 Android 任务工具</string>
-    <string name="about_product_summary">无需注册或登录账号，离线也能管理任务。</string>
-    <string name="about_fork_features_title">TodoGit 新增与改进</string>
-    <string name="about_fork_features">• 通过 SSH 将任务同步到自己的 Git 仓库\n• 原地编辑任务和子任务标题\n• 在列表里添加子任务，一键清理已完成的子任务\n• 为每个清单设置默认优先级\n• 导出和导入应用设置</string>
+    <string name="about_product_title">轻量本地清单，专注 Git 同步</string>
+    <string name="about_product_summary">一款围绕本地清单与 Git 同步打造的轻量 Android 任务应用，已移除云账户、第三方同步服务与订阅体系，更轻巧纯粹。任务保存在本机，无需登录、完全离线可用；需要多端同步时，可随时同步到你自己的 Git 仓库。</string>
+    <string name="about_fork_features_title">核心特性</string>
+    <string name="about_fork_features">• Git 同步（SSH）：任务、清单、标签各自对应独立 JSON 文件，存入你自己的仓库，变更历史清晰可读\n• 可靠合并：日常编辑增量写入工作区，支持 UUID 身份对账、手动冲突解决与一键重建工作区\n• 本地清单优先：数据留在本机、完全离线可用，无账号、无云端绑定、无订阅\n• 轻巧纯粹：仅保留 Android 平台，移除云同步模块、桌面端代码与无用语言资源\n• 高效编辑：标题原地编辑、快速添加子任务、一键清理已完成子任务、清单默认优先级\n• 顺手交互：边缘横滑两段式侧栏、返回键回到上一清单、下拉同步提示与顶栏帮助指南</string>
     <string name="about_source_code">TodoGit 源码</string>
     <string name="about_source_summary">由 pisces312 修改并独立维护</string>
     <string name="about_upstream_summary">由 Alex Baker 和贡献者开发，源自 Astrid</string>
