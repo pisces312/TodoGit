@@ -1,0 +1,251 @@
+package com.pisces312.todogit.backup
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.room3.Room
+import androidx.room3.useWriterConnection
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import com.pisces312.todogit.data.db.Database
+import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.preferences.Preferences
+import com.pisces312.todogit.service.TaskDeleter
+import kotlinx.coroutines.test.runTest
+import org.eclipse.jgit.api.Git
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.mockito.kotlin.mock
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+class GitSyncManagerIntegrationTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val devices = mutableListOf<Device>()
+
+    @After
+    fun closeDatabases() = devices.forEach { it.database.close() }
+
+    @Test
+    fun `resolving a conflict applies the rest of the merge and both devices converge`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insert("shared", "Original title")
+        a.insert("shared-remote", "Original title")
+        a.insert("edited", "Original notes")
+        a.insert("removed", "To be removed")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+
+        a.edit("shared", "Local choice")
+        b.edit("shared", "Remote choice")
+        a.edit("shared-remote", "Different local choice")
+        b.edit("shared-remote", "Keep this remote choice")
+        b.edit("edited", "Edited on B")
+        b.insert("added", "Created on B")
+        b.delete("removed")
+        b.syncSuccessfully()
+
+        assertEquals(GitSyncResult.Conflicts(2), a.manager.syncToGit())
+        a.reopen()
+        val result = a.manager.resolveConflicts(
+            mapOf("tasks/shared.json" to GitResolution.OURS, "tasks/shared-remote.json" to GitResolution.THEIRS)
+        )
+        assertTrue(result.toString(), result is GitSyncResult.Success)
+        assertEquals("Local choice", a.title("shared"))
+        assertEquals("Keep this remote choice", a.title("shared-remote"))
+        assertEquals("Edited on B", a.title("edited"))
+        assertEquals("Created on B", a.title("added"))
+        assertNull(a.title("removed"))
+
+        b.syncSuccessfully()
+        for (uuid in listOf("shared", "shared-remote", "edited", "added", "removed")) {
+            assertEquals(a.title(uuid), b.title(uuid))
+        }
+        assertNoNewCommit(origin, a, b)
+    }
+
+    @Test
+    fun `a failed Room batch rolls back and is replayed after reopening the device`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insert("shared", "Baseline")
+        a.insert("existing", "Old content")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+
+        a.edit("shared", "Edited on A")
+        b.edit("existing", "Incoming content")
+        b.insert("first", "First incoming task")
+        b.insert("second", "Second incoming task")
+        b.syncSuccessfully()
+        val remoteBeforeRetry = head(origin)
+        a.executeSql(
+            """CREATE TRIGGER interrupt_import BEFORE INSERT ON tasks WHEN NEW.remoteId = 'second'
+                BEGIN SELECT RAISE(ABORT, 'interrupted import'); END"""
+        )
+
+        val result = a.manager.syncToGit()
+        assertTrue(result.toString(), result is GitSyncResult.Error)
+        val mergedHead = head(a.manager.repoDirectory)
+        assertNotEquals(remoteBeforeRetry, mergedHead)
+        assertEquals(remoteBeforeRetry, head(origin))
+        assertEquals("Old content", a.title("existing"))
+        assertNull(a.title("first"))
+        assertNull(a.title("second"))
+
+        a.reopen()
+        a.executeSql("DROP TRIGGER interrupt_import")
+        val mergedFile = File(a.manager.repoDirectory, "tasks/existing.json")
+        val mergedBytes = mergedFile.readText()
+        assertTrue(mergedBytes.contains("Incoming content"))
+        assertNull(a.mirror.flushNow())
+        assertEquals(mergedBytes, mergedFile.readText())
+        a.syncSuccessfully()
+        assertEquals("Incoming content", a.title("existing"))
+        assertEquals("First incoming task", a.title("first"))
+        assertEquals("Second incoming task", a.title("second"))
+        assertEquals("Edited on A", a.title("shared"))
+        assertEquals(mergedHead, head(origin))
+
+        b.syncSuccessfully()
+        assertEquals("Edited on A", b.title("shared"))
+        assertNoNewCommit(origin, a, b)
+    }
+
+    private fun createOrigin(): File = tmp.newFolder("origin.git").also { directory ->
+        Git.init().setBare(true).setInitialBranch("main").setDirectory(directory).call().close()
+    }
+
+    private fun head(directory: File): String = Git.open(directory).use {
+        it.repository.resolve("refs/heads/main").name
+    }
+
+    private suspend fun assertNoNewCommit(origin: File, vararg devices: Device) {
+        val expected = head(origin)
+        for (device in devices) {
+            val result = device.manager.syncToGit()
+            assertTrue(result.toString(), result is GitSyncResult.NoChanges)
+            assertEquals(expected, head(device.manager.repoDirectory))
+            Git.open(device.manager.repoDirectory).use { assertTrue(it.status().call().isClean) }
+        }
+        assertEquals(expected, head(origin))
+    }
+
+    private fun device(name: String, origin: File): Device =
+        Device(tmp.newFolder(name), origin, name).also { devices += it }
+
+    private class Device(directory: File, origin: File, name: String) {
+        private val context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun getFilesDir(): File = directory
+        }
+        private val preferences = Preferences(context, "git-sync-integration-$name")
+        private val sshKeyManager = mock<SshKeyManager> {
+            on { hasKey }.thenReturn(true)
+            on { keyPath }.thenReturn(File(directory, "unused-for-local-transport"))
+        }
+        private val dbFile = File(directory, "tasks.db")
+        var database = openDatabase()
+            private set
+        lateinit var mirror: GitWorkingTreeMirror
+            private set
+        var manager = createManager()
+            private set
+
+        init {
+            manager.setRepoUrl(origin.toURI().toString())
+            manager.setBranchName("main")
+            manager.setAuthorName(name)
+            manager.setAuthorEmail("$name@test.local")
+            manager.setEnabled(true)
+        }
+
+        fun reopen() {
+            database.close()
+            database = openDatabase()
+            manager = createManager()
+        }
+
+        suspend fun insert(uuid: String, title: String) {
+            database.taskDao().createNew(Task(title = title, remoteId = uuid))
+        }
+
+        suspend fun edit(uuid: String, title: String) {
+            val task = checkNotNull(database.taskDao().fetch(uuid))
+            database.taskDao().update(task.copy(title = title), original = task)
+        }
+
+        suspend fun title(uuid: String): String? = database.taskDao().fetch(uuid)?.title
+
+        suspend fun delete(uuid: String) {
+            val task = checkNotNull(database.taskDao().fetch(uuid))
+            database.deletionDao().delete(listOf(task.id)) { }
+        }
+
+        suspend fun executeSql(sql: String) = database.useWriterConnection { connection ->
+            connection.usePrepared(sql) { it.step() }
+        }
+
+        suspend fun syncSuccessfully() {
+            val result = manager.syncToGit()
+            assertTrue(result.toString(), result is GitSyncResult.Success || result is GitSyncResult.NoChanges)
+        }
+
+        private fun openDatabase() = Room.databaseBuilder(context, Database::class.java, dbFile.absolutePath)
+            .addCallback(Database.CALLBACK)
+            .setDriver(AndroidSQLiteDriver())
+            .build()
+
+        private fun createManager(): GitSyncManager {
+            val exporter = GitJsonExporter(
+                tagDataDao = database.tagDataDao(),
+                taskDao = database.taskDao(),
+                userActivityDao = database.userActivityDao(),
+                alarmDao = database.alarmDao(),
+                locationDao = database.locationDao(),
+                filterDao = database.filterDao(),
+                taskAttachmentDao = database.taskAttachmentDao(),
+                caldavDao = database.caldavDao(),
+                taskListMetadataDao = database.taskListMetadataDao(),
+            )
+            val importer = GitTaskImporter(
+                database = database,
+                taskDao = database.taskDao(),
+                caldavDao = database.caldavDao(),
+                alarmDao = database.alarmDao(),
+                locationDao = database.locationDao(),
+                tagDao = database.tagDao(),
+                tagDataDao = database.tagDataDao(),
+                userActivityDao = database.userActivityDao(),
+                taskAttachmentDao = database.taskAttachmentDao(),
+                taskDeleter = TaskDeleter(
+                    deletionDao = database.deletionDao(),
+                    taskDao = database.taskDao(),
+                    caldavDao = database.caldavDao(),
+                    refreshBroadcaster = mock(),
+                    vtodoCache = mock(),
+                    tasksPreferences = mock(),
+                    taskCleanup = mock(),
+                ),
+            )
+            val lock = GitRepoLock()
+            val conflicts = GitConflictStore(context)
+            mirror = GitWorkingTreeMirror(database, exporter, lock, conflicts, preferences, context)
+            return GitSyncManager(
+                sshKeyManager, preferences, conflicts, GitMergeImporter(database, importer), GitSyncEvents(), mirror,
+                lock, mock(), context,
+            )
+        }
+    }
+}

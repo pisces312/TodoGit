@@ -1,0 +1,151 @@
+package com.pisces312.todogit.backup
+
+import androidx.room3.immediateTransaction
+import androidx.room3.useWriterConnection
+import com.pisces312.todogit.data.db.Database
+import com.pisces312.todogit.data.entity.GitSyncCheckpoint
+import org.eclipse.jgit.diff.DiffEntry
+import org.eclipse.jgit.lib.Constants
+import org.eclipse.jgit.lib.FileMode
+import org.eclipse.jgit.lib.ObjectId
+import org.eclipse.jgit.lib.Repository
+import org.eclipse.jgit.revwalk.RevWalk
+import org.eclipse.jgit.treewalk.EmptyTreeIterator
+import org.eclipse.jgit.treewalk.TreeWalk
+import org.eclipse.jgit.treewalk.filter.TreeFilter
+import javax.inject.Inject
+
+class GitMergeImporter @Inject constructor(
+    private val database: Database,
+    private val importer: GitTaskImporter,
+) {
+    internal val checkpoints = database.gitSyncCheckpointDao()
+
+    internal suspend fun prepare(repo: Repository, baseCommit: String?, reconcile: Boolean): GitSyncCheckpoint {
+        val branch = repo.fullBranch
+        check(checkpoints.pending() == null) { "A Git merge is still pending import" }
+        val previous = checkpoints.get(branch)
+        val checkpoint = GitSyncCheckpoint(
+            branch = branch,
+            appliedCommit = previous?.appliedCommit,
+            pending = true,
+            baseCommit = baseCommit,
+            reconcile = reconcile,
+        )
+        checkpoints.put(checkpoint)
+        return checkpoint
+    }
+
+    internal suspend fun apply(repo: Repository, checkpoint: GitSyncCheckpoint): String {
+        check(repo.fullBranch == checkpoint.branch) { "Pending Git import belongs to ${checkpoint.branch}" }
+        val head = repo.resolve(Constants.HEAD)
+        val base = checkpoint.baseCommit?.let(ObjectId::fromString)
+        val (baseTree, mergedTree) = RevWalk(repo).use { walk ->
+            val before = base?.let(walk::parseCommit)
+            val after = head?.let(walk::parseCommit)
+            if (before != null) {
+                check(after != null && walk.isMergedInto(before, after)) {
+                    "Pending Git import base ${before.name} is not an ancestor of HEAD"
+                }
+            }
+            before?.tree to after?.tree
+        }
+        val changes = diff(repo, baseTree, mergedTree)
+        val changed = changes.filter { it.changeType != DiffEntry.ChangeType.DELETE }.map { it.newPath }.toSet()
+        val deleted = changes.filter { it.changeType == DiffEntry.ChangeType.DELETE }.map { it.oldPath }
+        val reconcile = if (checkpoint.reconcile && mergedTree != null) {
+            filesInTree(repo, mergedTree).filterNot { it in changed }
+        } else {
+            emptyList()
+        }
+        val upserts = changed + reconcile
+
+        return database.useWriterConnection { writer ->
+            writer.immediateTransaction {
+                val lists = upserts.filter { isEntityPath(it, GitJsonExporter.LISTS_DIR) }
+                for (path in lists) {
+                    check(importer.importListFile(readFile(repo, checkNotNull(mergedTree), path))) {
+                        "Invalid list file: $path"
+                    }
+                }
+                for (path in upserts.filter { isEntityPath(it, GitJsonExporter.TAGS_DIR) && !isLegacyTagPath(it) }) {
+                    check(importer.importTagFile(readFile(repo, checkNotNull(mergedTree), path))) {
+                        "Invalid tag file: $path"
+                    }
+                }
+                for (path in deleted.filter { isEntityPath(it, GitJsonExporter.TAGS_DIR) && !isLegacyTagPath(it) }) {
+                    importer.deleteTagByUuid(fileKey(path))
+                }
+
+                var appliedTasks = 0
+                val parentLinks = mutableListOf<Pair<String, String>>()
+                for (path in upserts.filter { isEntityPath(it, GitJsonExporter.TASKS_DIR) }) {
+                    val backup = try {
+                        importer.decodeTaskFile(readFile(repo, checkNotNull(mergedTree), path))
+                    } catch (e: IllegalArgumentException) {
+                        throw IllegalArgumentException("Invalid task file: $path", e)
+                    }
+                    val uuid = fileKey(path)
+                    if (importer.applyTaskBackup(backup, uuid, skipIfLocalNewer = path !in changed)) {
+                        appliedTasks++
+                        backup.parentUuid?.takeIf { backup.task.deletionDate <= 0L }?.let { parent ->
+                            parentLinks += uuid to parent
+                        }
+                    }
+                }
+                importer.applyParentLinks(parentLinks)
+                val deletedTasks = deleted.filter { isEntityPath(it, GitJsonExporter.TASKS_DIR) }
+                for (path in deletedTasks) importer.deleteTaskByUuid(fileKey(path))
+                val deletedLists = deleted.filter { isEntityPath(it, GitJsonExporter.LISTS_DIR) }
+                for (path in deletedLists) importer.deleteListByUuid(fileKey(path))
+
+                checkpoints.put(GitSyncCheckpoint(branch = checkpoint.branch, appliedCommit = head?.name))
+                "applied ${appliedTasks + deletedTasks.size} task changes"
+            }
+        }
+    }
+
+    private fun diff(repo: Repository, base: ObjectId?, head: ObjectId?): List<DiffEntry> {
+        if (base == head) return emptyList()
+        return TreeWalk(repo).use { walk ->
+            if (base == null) walk.addTree(EmptyTreeIterator()) else walk.addTree(base)
+            if (head == null) walk.addTree(EmptyTreeIterator()) else walk.addTree(head)
+            walk.isRecursive = true
+            walk.filter = TreeFilter.ANY_DIFF
+            DiffEntry.scan(walk)
+        }
+    }
+
+    private fun filesInTree(repo: Repository, tree: ObjectId): List<String> = TreeWalk(repo).use { walk ->
+        walk.addTree(tree)
+        walk.isRecursive = true
+        buildList {
+            while (walk.next()) {
+                val path = walk.pathString
+                if (ENTITY_DIRS.any { isEntityPath(path, it) }) add(path)
+            }
+        }
+    }
+
+    private fun readFile(repo: Repository, tree: ObjectId, path: String): String =
+        checkNotNull(TreeWalk.forPath(repo, path, tree)) { "Missing merged file: $path" }.use { file ->
+            val mode = file.getFileMode(0)
+            check(mode == FileMode.REGULAR_FILE || mode == FileMode.EXECUTABLE_FILE) { "Invalid file mode: $path" }
+            repo.open(file.getObjectId(0), Constants.OBJ_BLOB).bytes.toString(Charsets.UTF_8)
+        }
+
+    private fun isEntityPath(path: String, dir: String): Boolean =
+        path.startsWith("$dir/") && path.endsWith(".json") && '/' !in path.substringAfter('/')
+
+    private fun fileKey(path: String) = path.substringAfter('/').removeSuffix(".json")
+
+    companion object {
+        private val ENTITY_DIRS = listOf(GitJsonExporter.TASKS_DIR, GitJsonExporter.LISTS_DIR, GitJsonExporter.TAGS_DIR)
+
+        internal fun isLegacyTagPath(path: String): Boolean {
+            val name = path.substringAfterLast('/')
+            val key = name.removeSuffix(".json")
+            return name.endsWith(".json") && key.length == 64 && key.all { it in '0'..'9' || it in 'a'..'f' }
+        }
+    }
+}

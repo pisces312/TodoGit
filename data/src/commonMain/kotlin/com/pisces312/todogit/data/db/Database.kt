@@ -15,6 +15,7 @@ import com.pisces312.todogit.data.dao.CompletionDao
 import com.pisces312.todogit.data.dao.DeletionDao
 import com.pisces312.todogit.data.dao.DirtyDao
 import com.pisces312.todogit.data.dao.FilterDao
+import com.pisces312.todogit.data.dao.GitSyncCheckpointDao
 import com.pisces312.todogit.data.dao.GoogleTaskDao
 import com.pisces312.todogit.data.dao.LocationDao
 import com.pisces312.todogit.data.dao.METADATA_CATEGORY_TAG
@@ -35,6 +36,7 @@ import com.pisces312.todogit.data.entity.CaldavCalendar
 import com.pisces312.todogit.data.entity.CaldavTask
 import com.pisces312.todogit.data.entity.Filter
 import com.pisces312.todogit.data.entity.Geofence
+import com.pisces312.todogit.data.entity.GitSyncCheckpoint
 import com.pisces312.todogit.data.entity.Notification
 import com.pisces312.todogit.data.entity.Place
 import com.pisces312.todogit.data.entity.Principal
@@ -71,6 +73,7 @@ import com.pisces312.todogit.data.entity.UserActivity
         PrincipalAccess::class,
         Attachment::class,
         TaskDirtyVersion::class,
+        GitSyncCheckpoint::class,
     ],
     autoMigrations = [
         AutoMigration(from = 83, to = 84, spec = AutoMigrate83to84::class),
@@ -78,7 +81,7 @@ import com.pisces312.todogit.data.entity.UserActivity
         AutoMigration(from = 91, to = 92),
         AutoMigration(from = 93, to = 94, spec = AutoMigrate93to94::class),
     ],
-    version = 99
+    version = 100
 )
 @ConstructedBy(DatabaseConstructor::class)
 abstract class Database : RoomDatabase() {
@@ -94,6 +97,7 @@ abstract class Database : RoomDatabase() {
     abstract fun filterDao(): FilterDao
     abstract fun taskDao(): TaskDao
     abstract fun gitMirrorDao(): com.pisces312.todogit.data.dao.GitMirrorDao
+    abstract fun gitSyncCheckpointDao(): GitSyncCheckpointDao
     abstract fun dirtyDao(): DirtyDao
     abstract fun caldavDao(): CaldavDao
     abstract fun deletionDao(): DeletionDao

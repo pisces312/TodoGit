@@ -2,6 +2,7 @@ package com.pisces312.todogit.backup
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.CreateBranchCommand
@@ -15,16 +16,10 @@ import org.eclipse.jgit.merge.MergeStrategy
 import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.transport.RefSpec
 import org.eclipse.jgit.transport.RemoteRefUpdate
-import org.eclipse.jgit.diff.DiffEntry
 import org.eclipse.jgit.lib.Constants
-import org.eclipse.jgit.lib.ObjectId
-import org.eclipse.jgit.treewalk.CanonicalTreeParser
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import com.pisces312.todogit.R
 import com.pisces312.todogit.broadcast.RefreshBroadcaster
+import com.pisces312.todogit.data.entity.GitSyncCheckpoint
 import com.pisces312.todogit.preferences.Preferences
 import timber.log.Timber
 import java.io.File
@@ -43,7 +38,7 @@ class GitSyncManager @Inject constructor(
     private val sshKeyManager: SshKeyManager,
     private val preferences: Preferences,
     private val conflictStore: GitConflictStore,
-    private val gitTaskImporter: GitTaskImporter,
+    private val gitMergeImporter: GitMergeImporter,
     private val gitSyncEvents: GitSyncEvents,
     private val gitWorkingTreeMirror: GitWorkingTreeMirror,
     private val gitRepoLock: GitRepoLock,
@@ -61,44 +56,10 @@ class GitSyncManager @Inject constructor(
     val isRepoInitialized: Boolean
         get() = File(repoDir, ".git").exists()
 
-    /**
-     * Clone the remote repository or open the existing local clone.
-     */
-    private suspend fun initOrCloneRepo(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult = withContext(Dispatchers.IO) {
-        val repoUrl = getRepoUrl()
-        if (repoUrl.isBlank()) {
-            return@withContext GitSyncResult.Error("Git repository URL not configured")
-        }
-        if (!sshKeyManager.hasKey) {
-            return@withContext GitSyncResult.Error("SSH key not configured")
-        }
-
-        if (isRepoInitialized) {
-            // Verify the remote URL matches
-            try {
-                Git.open(repoDir).use { git ->
-                    val storedUrl = git.repository.config.getString("remote", "origin", "url")
-                    if (storedUrl != repoUrl) {
-                        // URL changed, update it
-                        git.remoteSetUrl()
-                            .setRemoteName("origin")
-                            .setRemoteUri(org.eclipse.jgit.transport.URIish(repoUrl))
-                            .call()
-                        tag().i("Updated remote URL from $storedUrl to $repoUrl")
-                    }
-                }
-                return@withContext GitSyncResult.Success(0)
-            } catch (e: Exception) {
-                tag().w(e, "Failed to open existing repo, will re-clone")
-                repoDir.deleteRecursively()
-            }
-        }
-
+    private fun cloneRepo(repoUrl: String, branchName: String): GitSyncResult {
         // Clone the repository; if the configured branch does not exist on the remote yet,
         // fall back to cloning the remote's default branch and let checkoutBranch create the target.
-        onStep(GitSyncStep.CLONING)
-        val branchName = getBranchName()
-        try {
+        return try {
             cloneInto(repoUrl, branchName)
             tag().i("Cloned repository from $repoUrl (branch=$branchName)")
             GitSyncResult.Success(0)
@@ -114,6 +75,16 @@ class GitSyncManager @Inject constructor(
                 repoDir.deleteRecursively()
                 GitSyncResult.Error("Clone failed: ${e2.localizedMessage ?: e2.message}", e2)
             }
+        }
+    }
+
+    private fun updateRemoteUrl(git: Git, repoUrl: String) {
+        val storedUrl = git.repository.config.getString("remote", "origin", "url")
+        if (storedUrl != repoUrl) {
+            git.remoteSetUrl()
+                .setRemoteName("origin")
+                .setRemoteUri(org.eclipse.jgit.transport.URIish(repoUrl))
+                .call()
         }
     }
 
@@ -165,10 +136,10 @@ class GitSyncManager @Inject constructor(
     suspend fun rebuildWorkspaceAndSync(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult =
         runWithPausedMirror { syncToGitLocked(onStep, rebuildWorkspace = true) }
 
-    private suspend fun runWithPausedMirror(block: suspend () -> GitSyncResult): GitSyncResult {
+    private suspend fun <T> runWithPausedMirror(block: suspend () -> T): T = gitRepoLock.withLock {
         gitWorkingTreeMirror.setPaused(true)
         try {
-            return gitRepoLock.withLock { block() }
+            block()
         } finally {
             gitWorkingTreeMirror.setPaused(false)
         }
@@ -204,13 +175,6 @@ class GitSyncManager @Inject constructor(
             stepFail(msg)
             return@withContext GitSyncResult.Error(msg)
         }
-        if (conflictStore.hasConflicts && !rebuildWorkspace) {
-            val count = conflictStore.conflicts.size
-            val msg = context.getString(R.string.git_sync_conflicts, count)
-            tag().w("Sync paused: $count unresolved conflicts pending; resolve or abort them first")
-            stepFail(msg)
-            return@withContext GitSyncResult.Conflicts(count)
-        }
         val authorName = getAuthorName()
         val authorEmail = getAuthorEmail()
         if (authorName.isBlank() || authorEmail.isBlank()) {
@@ -220,47 +184,32 @@ class GitSyncManager @Inject constructor(
             return@withContext GitSyncResult.Error(message)
         }
 
-        var justCloned = false
-        // Must snapshot before pre-merge flushUnderLock(), which writes the ledger file and flips this flag.
-        val hadPersistedLedger = gitWorkingTreeMirror.hasPersistedLedger
-        if (!isRepoInitialized) {
-            tag().i("Repo not initialized, cloning")
-            stepBegin(GitSyncStep.CLONING)
-            val initResult = initOrCloneRepo {}
-            if (initResult is GitSyncResult.Error) {
-                stepFail(initResult.message)
-                return@withContext initResult
-            }
-            justCloned = true
-            gitWorkingTreeMirror.clearCaches()
-            stepSuccess("cloned")
-        } else {
-            // Ensure stored remote URL matches current setting if user edited it
-            try {
-                initOrCloneRepo {}
-            } catch (e: Exception) {
-                tag().w(e, "Failed to verify remote URL config")
-            }
-        }
-
         try {
+            if (!hadRepo) {
+                stepBegin(GitSyncStep.CLONING)
+                check(gitMergeImporter.checkpoints.pending() == null) { "Git workspace is missing with an import pending" }
+                val initResult = cloneRepo(repoUrl, branchName)
+                if (initResult is GitSyncResult.Error) {
+                    stepFail(initResult.message)
+                    return@withContext initResult
+                }
+                gitMergeImporter.checkpoints.clear()
+                conflictStore.clear()
+                gitWorkingTreeMirror.clearCaches()
+                stepSuccess("cloned")
+            }
             val (pushedNewCommits, taskCount) = Git.open(repoDir).use { git ->
                 val targetRef = "refs/heads/$branchName"
 
-                // Clean stale merge lock left by a killed process (or any in-progress merge when rebuilding workspace).
-                if (rebuildWorkspace || File(git.repository.directory, Constants.MERGE_HEAD).exists()) {
-                    tag().w("Resetting in-progress/stale merge state to HEAD (local DB and prior commits untouched)")
-                    git.reset().setMode(ResetCommand.ResetType.HARD).setRef("HEAD").call()
-                    if (rebuildWorkspace) {
-                        conflictStore.clear()
-                    }
-                    gitWorkingTreeMirror.clearCaches()
-                }
-
                 // 1. Pull (commit local working-tree modifications first, then native fetch + merge)
                 stepBegin(GitSyncStep.PULLING)
+                resumePendingImport(git, rebuildWorkspace)?.let { return@withContext it }
+                updateRemoteUrl(git, repoUrl)
 
                 if (rebuildWorkspace) {
+                    if (git.repository.resolve(Constants.HEAD) != null) {
+                        git.reset().setMode(ResetCommand.ResetType.HARD).setRef(Constants.HEAD).call()
+                    }
                     if (git.repository.fullBranch != targetRef) {
                         checkoutBranch(git)
                     }
@@ -282,30 +231,28 @@ class GitSyncManager @Inject constructor(
                     }
                 }
 
-                val preMergeHead = git.repository.resolve("HEAD")?.name
-                tag().i("Local HEAD before merge: ${preMergeHead?.take(7) ?: "unborn"}")
+                val preMergeHead = git.repository.resolve(Constants.HEAD)?.name
+                val checkpoint = gitMergeImporter.prepare(
+                    git.repository,
+                    preMergeHead,
+                    reconcile = !rebuildWorkspace && gitMergeImporter.checkpoints.get(targetRef)?.appliedCommit == null,
+                )
 
                 when (val outcome = mergeRemote(git)) {
                     is MergeOutcome.Conflicting -> {
                         conflictStore.save(preMergeHead, outcome.conflicts)
-                        tag().w("Merge produced ${outcome.conflicts.size} conflicts, sync paused for manual resolution")
-                        stepFail(context.getString(R.string.git_sync_conflicts, outcome.conflicts.size))
-                        return@withContext GitSyncResult.Conflicts(outcome.conflicts.size)
+                        return@withContext reportConflicts()
                     }
                     is MergeOutcome.Failed -> {
+                        if (git.repository.resolve(Constants.HEAD)?.name == preMergeHead && !hasMergeHead(git)) {
+                            gitMergeImporter.checkpoints.discardPending()
+                        }
                         tag().e("Pull/merge failed: ${outcome.message}. Push skipped to avoid diverging.")
                         stepFail(outcome.message)
                         return@withContext GitSyncResult.Error("Pull failed: ${outcome.message}")
                     }
                     else -> {
-                        val postHead = git.repository.resolve("HEAD")
-                        tag().i("Pull merge complete ($outcome), HEAD=${postHead?.abbreviate(7)?.name()}")
-
-                        // 2. Apply changed files from this merge into local Room DB so UI sees remote changes
-                        val forceInitialReconcile = !rebuildWorkspace && (justCloned || !hadPersistedLedger)
-                        val applySummary = applyMergedFilesToDb(git, preMergeHead, forceInitialReconcile)
-                        refreshBroadcaster.broadcastRefresh()
-                        stepSuccess(applySummary)
+                        stepSuccess(applyPendingImport(git, checkpoint))
                     }
                 }
 
@@ -429,6 +376,8 @@ class GitSyncManager @Inject constructor(
             }
             tag().i("Sync complete: ${if (pushedNewCommits) "$taskCount tasks synced to remote" else "no changes, remote up to date"}")
             result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: TransportException) {
             tag().e(e, "Transport error during sync")
             stepFail(e.localizedMessage)
@@ -467,222 +416,65 @@ class GitSyncManager @Inject constructor(
         return true
     }
 
+    private fun hasMergeHead(git: Git): Boolean =
+        File(git.repository.directory, Constants.MERGE_HEAD).exists()
+
     /**
-     * After a clean git merge, import changed task/list files into local DB:
-     * - Files touched by merge (preMergeHead..postMergeHead) are applied directly (git already did 3-way merge).
-     * - On first run after clone or app upgrade (no mirror ledger yet), also reconcile existing working-tree
-     *   files that are newer or missing in local DB (timestamp check avoids clobbering newer local edits).
-     * - Remote file deletions ('D') delete corresponding local rows.
+     * Recover before any Room-to-file write. A pending checkpoint without MERGE_HEAD
+     * may already have a committed merge, even if the conflict screen was never cleared.
      */
-    private suspend fun applyMergedFilesToDb(
-        git: Git,
-        preMergeHead: String?,
-        forceInitialReconcile: Boolean,
-    ): String {
+    private suspend fun resumePendingImport(git: Git, rebuildWorkspace: Boolean): GitSyncResult.Conflicts? {
         val repo = git.repository
-        val postHead = repo.resolve("HEAD")
-        val diffs = try {
-            computeDiffEntries(git, preMergeHead, postHead)
-        } catch (e: Exception) {
-            tag().e(e, "Failed to compute merge diff entries")
-            emptyList()
+        val head = repo.resolve(Constants.HEAD)?.name
+        var checkpoint = gitMergeImporter.checkpoints.pending()
+        check(checkpoint == null || checkpoint.branch == repo.fullBranch) {
+            "Pending Git import belongs to ${checkpoint?.branch}"
         }
+        val mergeCommitted = checkpoint != null && checkpoint.baseCommit != head
 
-        val listUpsertPaths = linkedSetOf<String>()
-        val listDeletedUuids = linkedSetOf<String>()
-        val tagUpsertPaths = linkedSetOf<String>()
-        val tagDeletedUuids = linkedSetOf<String>()
-        val taskUpsertPaths = linkedSetOf<String>()
-        val taskDeletedUuids = linkedSetOf<String>()
-
-        for (entry in diffs) {
-            when (entry.changeType) {
-                DiffEntry.ChangeType.DELETE -> {
-                    val p = entry.oldPath
-                    when {
-                        p.startsWith(GitJsonExporter.LISTS_DIR + "/") && p.endsWith(".json") ->
-                            listDeletedUuids += pathToFileKey(p, GitJsonExporter.LISTS_DIR)
-                        p.startsWith(GitJsonExporter.TAGS_DIR + "/") && p.endsWith(".json") ->
-                            tagDeletedUuids += pathToFileKey(p, GitJsonExporter.TAGS_DIR)
-                        p.startsWith(GitJsonExporter.TASKS_DIR + "/") && p.endsWith(".json") ->
-                            taskDeletedUuids += pathToFileKey(p, GitJsonExporter.TASKS_DIR)
-                    }
-                }
-                else -> {
-                    val p = entry.newPath
-                    when {
-                        p.startsWith(GitJsonExporter.LISTS_DIR + "/") && p.endsWith(".json") ->
-                            listUpsertPaths += p
-                        p.startsWith(GitJsonExporter.TAGS_DIR + "/") && p.endsWith(".json") ->
-                            tagUpsertPaths += p
-                        p.startsWith(GitJsonExporter.TASKS_DIR + "/") && p.endsWith(".json") ->
-                            taskUpsertPaths += p
-                    }
-                }
+        if (hasMergeHead(git) && !mergeCommitted) {
+            if (!rebuildWorkspace && !conflictStore.hasConflicts) {
+                val conflicts = readConflicts(git)
+                if (conflicts.isNotEmpty()) conflictStore.save(head, conflicts)
             }
+            if (!rebuildWorkspace && conflictStore.hasConflicts) return reportConflicts()
+
+            git.reset().setMode(ResetCommand.ResetType.HARD).setRef(Constants.HEAD).call()
+            gitMergeImporter.checkpoints.discardPending()
+            conflictStore.clear()
+            gitWorkingTreeMirror.clearCaches()
+            return null
         }
 
-        val needsInitialReconcile = forceInitialReconcile || preMergeHead == null
-        val reconcileListPaths = linkedSetOf<String>()
-        val reconcileTagPaths = linkedSetOf<String>()
-        val reconcileTaskPaths = linkedSetOf<String>()
-        if (needsInitialReconcile) {
-            collectJsonFiles(repoDir, GitJsonExporter.LISTS_DIR)
-                .filter { it !in listUpsertPaths && pathToFileKey(it, GitJsonExporter.LISTS_DIR) !in listDeletedUuids }
-                .forEach { reconcileListPaths += it }
-            collectJsonFiles(repoDir, GitJsonExporter.TAGS_DIR)
-                .filter { it !in tagUpsertPaths && pathToFileKey(it, GitJsonExporter.TAGS_DIR) !in tagDeletedUuids }
-                .forEach { reconcileTagPaths += it }
-            collectJsonFiles(repoDir, GitJsonExporter.TASKS_DIR)
-                .filter { it !in taskUpsertPaths && pathToFileKey(it, GitJsonExporter.TASKS_DIR) !in taskDeletedUuids }
-                .forEach { reconcileTaskPaths += it }
+        // A merge resolved before checkpoints were introduced may still have its saved base.
+        if (checkpoint == null && conflictStore.hasConflicts && head != conflictStore.preMergeHead &&
+            gitMergeImporter.checkpoints.get(repo.fullBranch)?.appliedCommit != head
+        ) {
+            checkpoint = gitMergeImporter.prepare(repo, conflictStore.preMergeHead, reconcile = true)
         }
-
-        tag().i(
-            "Applying pull to DB: diffLists=${listUpsertPaths.size}, diffTags=${tagUpsertPaths.size}, " +
-                "diffTasks=${taskUpsertPaths.size}, delLists=${listDeletedUuids.size}, " +
-                "delTags=${tagDeletedUuids.size}, delTasks=${taskDeletedUuids.size}, " +
-                "reconcileLists=${reconcileListPaths.size}, reconcileTags=${reconcileTagPaths.size}, " +
-                "reconcileTasks=${reconcileTaskPaths.size}, initialReconcile=$needsInitialReconcile"
-        )
-
-        var appliedLists = 0
-        var appliedTasks = 0
-        var deletedTasks = 0
-        var deletedLists = 0
-        val parentLinks = ArrayList<Pair<String, String>>()
-
-        // Order: list upserts -> tag upserts/deletes -> task upserts -> parent links -> task deletes -> list deletes
-        // Tags must be applied BEFORE tasks so task tag refs resolve to tagdata rows with exact UUIDs.
-        for (path in (listUpsertPaths + reconcileListPaths)) {
-            val file = File(repoDir, path)
-            if (!file.exists()) continue
-            runCatching {
-                if (gitTaskImporter.importListFile(file.readText())) appliedLists++
-            }.onFailure { tag().e(it, "Failed to import list $path") }
-        }
-
-        runCatching {
-            val tagContents = (tagUpsertPaths + reconcileTagPaths)
-                .map { File(repoDir, it) }
-                .filter { it.exists() }
-                .map { it.readText() }
-            if (tagContents.isNotEmpty()) {
-                val count = gitTaskImporter.importTagFiles(tagContents)
-                tag().i("Applied $count tag definition upserts from git")
+        if (checkpoint != null) {
+            if (hasMergeHead(git)) {
+                check(!repo.readDirCache().hasUnmergedPaths()) { "Committed merge still has unmerged paths" }
+                repo.writeMergeHeads(null)
+                repo.writeMergeCommitMsg(null)
             }
-        }.onFailure { tag().e(it, "Failed to import tags from pull") }
-
-        for (uuid in tagDeletedUuids) {
-            runCatching {
-                gitTaskImporter.deleteTagByUuid(uuid)
-            }.onFailure { tag().e(it, "Failed to delete tag $uuid from DB") }
+            tag().i("Resuming pending Git import: ${applyPendingImport(git, checkpoint)}")
         }
-
-        for (path in taskUpsertPaths) {
-            val file = File(repoDir, path)
-            if (!file.exists()) continue
-            try {
-                val text = file.readText()
-                val expectedUuid = pathToFileKey(path, GitJsonExporter.TASKS_DIR)
-                if (gitTaskImporter.importTaskFile(text, expectedUuid = expectedUuid, skipIfLocalNewer = false)) {
-                    appliedTasks++
-                }
-                extractParentLink(path, text)?.let { parentLinks += it }
-            } catch (e: Exception) {
-                tag().e(e, "Failed to import task $path")
-            }
-        }
-
-        for (path in reconcileTaskPaths) {
-            val file = File(repoDir, path)
-            if (!file.exists()) continue
-            try {
-                val text = file.readText()
-                val expectedUuid = pathToFileKey(path, GitJsonExporter.TASKS_DIR)
-                if (gitTaskImporter.importTaskFile(text, expectedUuid = expectedUuid, skipIfLocalNewer = true)) {
-                    appliedTasks++
-                }
-                extractParentLink(path, text)?.let { parentLinks += it }
-            } catch (e: Exception) {
-                tag().e(e, "Failed to reconcile task $path")
-            }
-        }
-
-        try {
-            gitTaskImporter.applyParentLinks(parentLinks)
-        } catch (e: Exception) {
-            tag().e(e, "Failed to apply batch parent links")
-        }
-
-        for (uuid in taskDeletedUuids) {
-            runCatching {
-                gitTaskImporter.deleteTaskByUuid(uuid)
-                deletedTasks++
-            }.onFailure { tag().e(it, "Failed to delete task $uuid from DB") }
-        }
-
-        for (uuid in listDeletedUuids) {
-            runCatching {
-                gitTaskImporter.deleteListByUuid(uuid)
-                deletedLists++
-            }.onFailure { tag().e(it, "Failed to delete list $uuid from DB") }
-        }
-
-        tag().i("Applied pull to DB: tasks +$appliedTasks / -$deletedTasks, lists +$appliedLists / -$deletedLists")
-        return if (appliedTasks + deletedTasks > 0) {
-            "applied ${appliedTasks + deletedTasks} task changes"
-        } else {
-            "up to date"
-        }
+        if (conflictStore.hasConflicts) conflictStore.clear()
+        return null
     }
 
-    private fun computeDiffEntries(
-        git: Git,
-        preMergeHead: String?,
-        postHead: ObjectId?,
-    ): List<DiffEntry> {
-        if (postHead == null) return emptyList()
-        val repo = git.repository
-        val newTreeId = repo.resolve("${postHead.name}^{tree}") ?: return emptyList()
-        val oldTreeId = if (preMergeHead != null) {
-            repo.resolve("$preMergeHead^{tree}") ?: Constants.EMPTY_TREE_ID
-        } else {
-            Constants.EMPTY_TREE_ID
-        }
-        return repo.newObjectReader().use { reader ->
-            val oldParser = CanonicalTreeParser().apply { reset(reader, oldTreeId) }
-            val newParser = CanonicalTreeParser().apply { reset(reader, newTreeId) }
-            git.diff()
-                .setOldTree(oldParser)
-                .setNewTree(newParser)
-                .call()
-        }
+    private suspend fun applyPendingImport(git: Git, checkpoint: GitSyncCheckpoint): String {
+        val summary = gitMergeImporter.apply(git.repository, checkpoint)
+        conflictStore.clear()
+        refreshBroadcaster.broadcastRefresh()
+        return summary
     }
 
-    private fun pathToFileKey(path: String, dirName: String): String =
-        path.removePrefix("$dirName/").removeSuffix(".json")
-
-    private fun collectJsonFiles(repoDir: File, dirName: String): List<String> {
-        val dir = File(repoDir, dirName)
-        if (!dir.exists()) return emptyList()
-        return dir.listFiles { f -> f.isFile && f.extension == "json" }
-            .orEmpty()
-            .map { "$dirName/${it.name}" }
-            .sorted()
-    }
-
-    private val parentLinkJson = Json { ignoreUnknownKeys = true }
-
-    private fun extractParentLink(taskPath: String, content: String): Pair<String, String>? = try {
-        val obj = parentLinkJson.parseToJsonElement(content).jsonObject
-        val parentUuid = obj["parentUuid"]?.jsonPrimitive?.contentOrNull
-            ?.takeIf { it.isNotBlank() && it != "0" }
-        val childUuid = pathToFileKey(taskPath, GitJsonExporter.TASKS_DIR)
-            .takeIf { it.isNotBlank() && it != "0" }
-        if (parentUuid != null && childUuid != null && parentUuid != childUuid) childUuid to parentUuid else null
-    } catch (e: Exception) {
-        null
+    private fun reportConflicts(): GitSyncResult.Conflicts {
+        val count = conflictStore.conflicts.size
+        stepFail(context.getString(R.string.git_sync_conflicts, count))
+        return GitSyncResult.Conflicts(count)
     }
 
     /**
@@ -692,11 +484,7 @@ class GitSyncManager @Inject constructor(
      */
     private fun cleanupLegacyTagFiles() {
         val tagsDir = File(repoDir, GitJsonExporter.TAGS_DIR)
-        val files = tagsDir.listFiles { f ->
-            val key = f.name.removeSuffix(".json")
-            f.isFile && f.extension == "json" && key.length == 64 &&
-                key.all { c -> c in '0'..'9' || c in 'a'..'f' }
-        }.orEmpty()
+        val files = tagsDir.listFiles { it.isFile && GitMergeImporter.isLegacyTagPath(it.name) }.orEmpty()
         for (file in files) {
             if (file.delete()) {
                 tag().i("Removed legacy sha256 tag file ${file.name}")
@@ -781,10 +569,7 @@ class GitSyncManager @Inject constructor(
         object NoRemoteBranch : MergeOutcome()
         object Clean : MergeOutcome()
         data class Failed(val message: String) : MergeOutcome()
-        data class Conflicting(
-            val preMergeHead: String?,
-            val conflicts: List<GitConflict>,
-        ) : MergeOutcome()
+        data class Conflicting(val conflicts: List<GitConflict>) : MergeOutcome()
     }
 
     /**
@@ -807,7 +592,6 @@ class GitSyncManager @Inject constructor(
                 tag().i("Remote branch %s does not exist yet, skipping merge", branchName)
                 return MergeOutcome.NoRemoteBranch
             }
-            val preMergeHead = git.repository.resolve("HEAD")?.name
             tag().i("Merging $remoteName (${remoteRef.objectId.abbreviate(7).name()}) with RESOLVE strategy")
             val result = git.merge()
                 .include(remoteRef.objectId)
@@ -817,7 +601,7 @@ class GitSyncManager @Inject constructor(
                 result.mergeStatus == MergeResult.MergeStatus.CONFLICTING -> {
                     val conflicts = readConflicts(git)
                     tag().w("Merge conflicting (${conflicts.size} paths): ${conflicts.map { it.path }}")
-                    MergeOutcome.Conflicting(preMergeHead, conflicts)
+                    MergeOutcome.Conflicting(conflicts)
                 }
                 result.mergeStatus.isSuccessful -> {
                     tag().i("Merge status: ${result.mergeStatus}")
@@ -865,11 +649,7 @@ class GitSyncManager @Inject constructor(
             for (i in 0 until cache.entryCount) {
                 val entry = cache.getEntry(i)
                 if (entry.stage == DirCacheEntry.STAGE_0) continue
-                val content = try {
-                    String(reader.open(entry.objectId).bytes, Charsets.UTF_8)
-                } catch (e: Exception) {
-                    null
-                }
+                val content = String(reader.open(entry.objectId).bytes, Charsets.UTF_8)
                 val s = sides.getOrPut(entry.pathString) { Sides() }
                 when (entry.stage) {
                     DirCacheEntry.STAGE_2 -> s.ours = content
@@ -891,25 +671,10 @@ class GitSyncManager @Inject constructor(
         }
     }
 
-    /**
-     * Apply per-file resolutions, commit the merge, import "keep remote" task
-     * choices into the local DB (so the following export doesn't overwrite them),
-     * then finish the normal sync (export → commit → push).
-     * Requires every pending conflict to have a resolution.
-     */
     suspend fun resolveConflicts(
         resolutions: Map<String, GitResolution>,
         onStep: (GitSyncStep) -> Unit = {},
-    ): GitSyncResult {
-        gitWorkingTreeMirror.setPaused(true)
-        try {
-            return gitRepoLock.withLock {
-                resolveConflictsLocked(resolutions, onStep)
-            }
-        } finally {
-            gitWorkingTreeMirror.setPaused(false)
-        }
-    }
+    ): GitSyncResult = runWithPausedMirror { resolveConflictsLocked(resolutions, onStep) }
 
     private suspend fun resolveConflictsLocked(
         resolutions: Map<String, GitResolution>,
@@ -929,80 +694,50 @@ class GitSyncManager @Inject constructor(
             return@withContext GitSyncResult.Error("Git author name and email must be configured")
         }
         try {
-            onStep(GitSyncStep.COMMITTING)
             Git.open(repoDir).use { git ->
-                conflicts.forEach { conflict ->
-                    val chosen = when (resolutions[conflict.path]) {
-                        GitResolution.OURS -> conflict.ours
-                        else -> conflict.theirs
-                    }
-                    val file = File(repoDir, conflict.path)
-                    if (chosen == null) {
-                        file.delete()
+                if (hasMergeHead(git)) {
+                    val repo = git.repository
+                    val base = conflictStore.preMergeHead
+                    check(repo.resolve(Constants.HEAD)?.name == base) { "Git conflict base no longer matches HEAD" }
+                    val checkpoint = gitMergeImporter.checkpoints.pending()
+                    if (checkpoint == null) {
+                        gitMergeImporter.prepare(
+                            repo,
+                            base,
+                            reconcile = gitMergeImporter.checkpoints.get(repo.fullBranch)?.appliedCommit == null,
+                        )
                     } else {
-                        file.parentFile?.mkdirs()
-                        file.writeText(chosen)
-                    }
-                }
-                stageAll(git)
-                git.commit()
-                    .setCommitter(authorName, authorEmail)
-                    .setAuthor(authorName, authorEmail)
-                    .setMessage("merge: resolve ${conflicts.size} conflicts")
-                    .call()
-            }
-            tag().i("Merge committed with ${conflicts.size} resolutions")
-
-            // Apply "keep remote" choices into local DB (lists, tags, then tasks), otherwise the
-            // upcoming flushUnderLock would overwrite the merged files with local DB state.
-            val theirsConflicts = conflicts.filter { resolutions[it.path] == GitResolution.THEIRS }
-            // Pass 1: lists and tag definitions before tasks
-            for (conflict in theirsConflicts) {
-                try {
-                    when {
-                        conflict.path.startsWith(GitJsonExporter.LISTS_DIR + "/") -> {
-                            val listUuid = conflict.path.removePrefix("${GitJsonExporter.LISTS_DIR}/").removeSuffix(".json")
-                            if (conflict.theirs != null) {
-                                gitTaskImporter.importListFile(conflict.theirs)
-                            } else {
-                                gitTaskImporter.deleteListByUuid(listUuid)
-                            }
-                        }
-                        conflict.path.startsWith(GitJsonExporter.TAGS_DIR + "/") -> {
-                            val tagUuid = pathToFileKey(conflict.path, GitJsonExporter.TAGS_DIR)
-                            if (conflict.theirs != null) {
-                                gitTaskImporter.importTagFile(conflict.theirs)
-                            } else {
-                                gitTaskImporter.deleteTagByUuid(tagUuid)
-                            }
+                        check(checkpoint.branch == repo.fullBranch && checkpoint.baseCommit == base) {
+                            "Pending Git import does not match the conflict"
                         }
                     }
-                } catch (e: Exception) {
-                    tag().e(e, "Failed to apply resolved metadata for ${conflict.path}")
-                }
-            }
-            // Pass 2: tasks (tags already in DB with exact UUIDs)
-            val parentLinks = ArrayList<Pair<String, String>>()
-            for (conflict in theirsConflicts) {
-                if (!conflict.isTaskConflict) continue
-                try {
-                    if (conflict.theirs != null) {
-                        val taskUuid = GitTaskImporter.uuidFromPath(conflict.path)
-                        gitTaskImporter.importTaskFile(conflict.theirs, expectedUuid = taskUuid)
-                        extractParentLink(conflict.path, conflict.theirs)?.let { parentLinks += it }
-                    } else {
-                        gitTaskImporter.deleteTaskByUuid(GitTaskImporter.uuidFromPath(conflict.path))
+                    onStep(GitSyncStep.COMMITTING)
+                    for (conflict in conflicts) {
+                        val chosen = if (resolutions.getValue(conflict.path) == GitResolution.OURS) {
+                            conflict.ours
+                        } else {
+                            conflict.theirs
+                        }
+                        val file = File(repoDir, conflict.path)
+                        if (chosen == null) {
+                            check(!file.exists() || file.delete()) { "Could not delete ${conflict.path}" }
+                        } else {
+                            file.parentFile?.mkdirs()
+                            file.writeText(chosen)
+                        }
                     }
-                } catch (e: Exception) {
-                    tag().e(e, "Failed to apply resolved remote version for ${conflict.path}")
+                    stageAll(git)
+                    git.commit()
+                        .setCommitter(authorName, authorEmail)
+                        .setAuthor(authorName, authorEmail)
+                        .setMessage("merge: resolve ${conflicts.size} conflicts")
+                        .call()
                 }
             }
-            gitTaskImporter.applyParentLinks(parentLinks)
-            conflictStore.clear()
-            gitWorkingTreeMirror.flushUnderLock()
-            val result = syncToGitLocked(onStep)
-            refreshBroadcaster.broadcastRefresh()
-            result
+            // Normal sync replays the entire merge before flushing the Room mirror.
+            syncToGitLocked(onStep)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             tag().e(e, "Failed to resolve conflicts")
             GitSyncResult.Error("Resolve failed: ${e.localizedMessage}", e)
@@ -1010,35 +745,30 @@ class GitSyncManager @Inject constructor(
     }
 
     /**
-     * Abort the pending merge: hard-reset back to the pre-merge HEAD (local commits made before the
-     * merge are preserved; merge changes are discarded) and clear the conflict store.
+     * Abort an uncommitted merge and preserve the local commit from before it.
      */
-    suspend fun abortMerge(): Boolean {
-        gitWorkingTreeMirror.setPaused(true)
-        try {
-            return gitRepoLock.withLock {
-                val head = conflictStore.preMergeHead ?: return@withLock false
-                withContext(Dispatchers.IO) {
-                    try {
-                        Git.open(repoDir).use { git ->
-                            git.reset()
-                                .setMode(ResetCommand.ResetType.HARD)
-                                .setRef(head)
-                                .call()
-                        }
-                        conflictStore.clear()
-                        gitWorkingTreeMirror.flushUnderLock()
-                        refreshBroadcaster.broadcastRefresh()
-                        tag().i("Merge aborted, reset to $head")
-                        true
-                    } catch (e: Exception) {
-                        tag().e(e, "Failed to abort merge")
-                        false
+    suspend fun abortMerge(): Boolean = runWithPausedMirror {
+        val head = conflictStore.preMergeHead ?: return@runWithPausedMirror false
+        withContext(Dispatchers.IO) {
+            try {
+                Git.open(repoDir).use { git ->
+                    if (!hasMergeHead(git) || git.repository.resolve(Constants.HEAD)?.name != head) {
+                        return@withContext false
                     }
+                    git.reset().setMode(ResetCommand.ResetType.HARD).setRef(head).call()
                 }
+                gitMergeImporter.checkpoints.discardPending()
+                conflictStore.clear()
+                gitWorkingTreeMirror.flushUnderLock()
+                refreshBroadcaster.broadcastRefresh()
+                tag().i("Merge aborted, reset to $head")
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                tag().e(e, "Failed to abort merge")
+                false
             }
-        } finally {
-            gitWorkingTreeMirror.setPaused(false)
         }
     }
 
@@ -1089,18 +819,17 @@ class GitSyncManager @Inject constructor(
     /**
      * Delete the local git repo to force a fresh clone on next sync.
      */
-    suspend fun resetLocalRepo() = withContext(Dispatchers.IO) {
-        gitWorkingTreeMirror.setPaused(true)
-        try {
-            gitRepoLock.withLock {
-                repoDir.deleteRecursively()
-                conflictStore.clear()
-                gitWorkingTreeMirror.clearCaches()
+    suspend fun resetLocalRepo() = runWithPausedMirror {
+        withContext(Dispatchers.IO) {
+            if (!repoDir.deleteRecursively()) {
+                tag().e("Could not delete local Git workspace")
+                return@withContext
             }
-        } finally {
-            gitWorkingTreeMirror.setPaused(false)
+            gitMergeImporter.checkpoints.clear()
+            conflictStore.clear()
+            gitWorkingTreeMirror.clearCaches()
+            tag().i("Local git repo deleted")
         }
-        tag().i("Local git repo deleted")
     }
 
     // --- Preference accessors ---

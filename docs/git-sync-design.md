@@ -28,15 +28,15 @@ Room DB 增删改
 
 ### 2. 触发同步（`GitSyncManager.syncToGit`）
 ```
-setPaused(true) + GitRepoLock.withLock（全程排他）
-  → clone（若未初始化）/ 清理无冲突记录的残留 .git/MERGE_HEAD
+GitRepoLock.withLock + setPaused(true)（全程排他）
+  → clone（若未初始化）/ 先恢复 Room 中的待回写批次
   → mirror.flushUnderLock() 对齐当前 DB → 工作区
   → 分支不对先 commit 当前分支脏改动再 checkoutBranch
   → commitWorkingTreeIfNeeded（先本地提交工作区改动，绝不先 reset --hard）
-  → 记录 preMergeHead → mergeRemote（fetch + merge RESOLVE）
-       ├─ 冲突：存 GitConflictStore，暂停同步返回 Conflicts（由用户手动处理后 resolveConflicts）
-       └─ 干净合并：applyMergedFilesToDb（按 preMergeHead..postHead 的 tree diff 回写 Room DB）
-           → broadcastRefresh() 通知界面刷新
+  → 在 Room 记录当前分支和 preMergeHead → mergeRemote（fetch + merge RESOLVE）
+       ├─ 冲突：存 GitConflictStore，等待用户选择并提交合并
+       └─ 合并提交完成（自动或手动）：从 preMergeHead..HEAD 的提交树读取任务、清单和标签完整差异
+           → 同一个 Room 事务应用差异并清除待回写标记 → broadcastRefresh() 通知界面刷新
   → mirror.flushUnderLock()（用合并后 DB 再对齐一次，writeIfChanged 消除往返差异）
   → stageAll + 有改动则 commit
   → 祖先校验（origin 必须包含在本地 HEAD 中）+ git push + 逐 ref 状态校验（必要时 lsRemote 兜底）
@@ -152,10 +152,11 @@ class GitTransportCallback(
 
 | 类 | 职责 |
 |---|---|
-| `GitSyncManager` | 同步总控：`syncToGit` / `rebuildWorkspaceAndSync`（包装排他锁 + mirror 暂停）、`syncToGitLocked(rebuildWorkspace)`（内部主流程）、`mergeRemote`、`applyMergedFilesToDb`、`resolveConflicts`、`abortMerge`、`resetLocalRepo`（suspend）、`GitSyncEvents` 步骤进度上报 |
+| `GitSyncManager` | 同步总控：`syncToGit` / `rebuildWorkspaceAndSync`（包装排他锁 + mirror 暂停）、`syncToGitLocked(rebuildWorkspace)`（内部主流程）、`mergeRemote`、`resolveConflicts`、`abortMerge`、`resetLocalRepo`（suspend）、`GitSyncEvents` 步骤进度上报 |
+| `GitMergeImporter` | 计算两个提交树之间的差异，读取合并提交里的文件，整批回写 Room 并提交同步检查点 |
 | `GitWorkingTreeMirror` | 常驻增量工作区镜像器：监听 Room 失效通知，按任务签名只重写变化文件；只写文件，不做任何 git 网络/commit 操作；`rebuildWorkspaceUnderLock(repoDir)` 清非隐藏导出数据后从 DB 全量重导出并重建缓存/账本 |
 | `GitMirrorDao`（`data` 模块） | 轻量签名投影查询（`tasks` + `alarms`/`tags`/`geofences`/`caldav_tasks`/`attachment`/`userActivity`） |
-| `GitTaskImporter` | 把 git 工作区中的 `tasks/`、`lists/` JSON 原地 upsert 进 Room DB（保留本机 `_id` 和远端 `modificationDate`），处理墓碑、父子链接二次回填、远端删除 |
+| `GitTaskImporter` | 把 `tasks/`、`lists/`、`tags/` 的 JSON 原地 upsert 进 Room DB（保留本机 `_id` 和远端 `modificationDate`），处理墓碑、父子链接二次回填、远端删除 |
 | `GitRepoLock` | 全仓库共享的协程 `Mutex`（**不可重入**）：所有工作区写入与 JGit 写操作都必须在其锁内串行执行 |
 | `GitJsonExporter` | 构建确定性的任务/清单/标签 JSON 文本（`buildTaskJson`、`buildListJson`、`buildTagJson`），`exportTo` 仅保留作全量重建工具，常规同步不再调用 |
 
@@ -163,14 +164,14 @@ class GitTransportCallback(
 
 - `GitRepoLock` 内部是不可重入的 `Mutex`，`syncToGit` 持有锁后内部调的是私有 `syncToGitLocked`（同理 `resolveConflicts` → `resolveConflictsLocked`、`flushNow` → `flushUnderLock`）。**锁内严禁调用公开包装方法（会自死锁）**。
 - 镜像器在同步和冲突解决期间 `paused = true`；暂停期间产生的 DB 变更置 `pendingFlush`，恢复非暂停时自动补刷一次。
-- `mergeRemote` 或 `applyMergedFilesToDb` 抛错都会中止本次 push（绝不把未合入远端的提交强推上去）。
+- 回写失败会回滚这批 Room 更改并保留 `git_sync_checkpoint` 的待回写标记。后台镜像暂停写工作区，下次同步先从原始合并起点重放，再提交和推送。
 
 ### 6.5 设置页「重建工作区并同步」
 
 Git 同步设置 → 同步操作区 →「重建工作区并同步」（`GitSyncScreen` → `GitSync.kt` 弹确认框 → `GitSyncViewModel.rebuildWorkspace()` → `GitSyncManager.rebuildWorkspaceAndSync()`）：
 
 1. 全程持有 `GitRepoLock` 并暂停后台镜像，先在 `syncToGitLocked(rebuildWorkspace = true)` 中完成 clone/校验/切到目标分支。
-2. 放弃未完成的合并状态（`git reset --hard HEAD` 清理 `.git/MERGE_HEAD`，清空 `GitConflictStore` 和镜像缓存/账本）——**不动 Room DB 任务数据，也不动 `.git` 提交历史**。
+2. 已提交但尚未回写的合并先恢复；仍未提交的冲突可通过 `git reset --hard HEAD` 放弃，并清空冲突记录与对应的待回写标记。
 3. `rebuildWorkspaceUnderLock(repoDir)` 删除工作区根目录下所有**非隐藏**文件/目录（`tasks/`、`lists/`、`tags/`、`meta/`、遗留 `tasks.json` 等；保留 `.git`、`.gitignore` 等点开头项），调用 `GitJsonExporter.exportTo` 从当前 DB 全量重导出，再执行一次同目录 `flushUnderLock(repoDir)` 只填充签名缓存与账本（字节相同不重写）。
 4. 紧接着执行正常 `syncToGit` 后半段：提交本地重建 diff（本地没有而远端仓库旧的文件会在此记录为删除）→ `fetch` + 三路 `merge`（**不 force push、不重写远端历史**，其他设备后续正常 pull 即可快进/合并）→ 按 `preMergeHead..postMergeHead` diff 把远端侧干净合入的改动回写 Room DB → 再对齐一次工作区 → 推送并逐 ref 校验。
 5. 若某文件在远端被修改而本地重建删掉了它（modify/delete 冲突），仍会进入按文件手动冲突处理页，不会静默丢数据。
@@ -189,7 +190,7 @@ Git 同步设置 → 同步操作区 →「重建工作区并同步」（`GitSyn
   - 附件先 upsert `attachmentFiles` 到 `attachment_file`（按 `file_uuid` 查旧行原地 `update`，避免 `REPLACE` 触发 FK 级联删链接），再重建 `attachment` 链接；
   - 标签先 upsert `tagDefinitions`，cross-ref `tags.name` 取 `tagdata.name` 保证重导出一致。
 - **标签也按 UUID 关联（绝不按名字关联）**：`tags` 数组元素为 `{name, tagUid}`，其中 `tagUid` = `TagData.remoteId`（跨设备稳定 UUID，`tags.tag_uid` 与 `tagdata.remoteId` 存的都是它）；从 `tagDataDao.getTagDataForTask` 取值保证 `name` 为最新规范名称并按 `tagUid` 排序。导入时：
-  - 先导入 `tags/<uuid>.json`（`applyMergedFilesToDb` 顺序：`list upsert → tag upsert/delete → task upsert → parentLinks → task delete → list delete`，初始对账与冲突解决 `THEIRS` 分支同样先清单/标签再任务）；
+  - 先导入 `tags/<uuid>.json`（`GitMergeImporter` 顺序：`list upsert → tag upsert/delete → task upsert → parentLinks → task delete → list delete`，初始对账和手动解冲突后的回写使用同一顺序）；
   - `upsertTagDefinition` 保证 `tagdata` 中存在 `remoteId == uuid` 的行：若同名（`UNIQUE(normalized_name)`）被另一 UUID 的行占用（如两台设备离线各自建了同名标签），把该旧行的任务 cross-ref（`tags.tag_uid`）整体迁移到目标 UUID 并收敛到目标 UUID，避免唯一索引冲突和 tagUid 乒乓；
   - 标签重命名沿用同一 UUID 原地更新 `tagdata.name` 并通过 `tagDao.rename` 更新关联显示名；
   - 任务内 cross-ref 直接替换为精确 `(tagUid, name)`（不走 `applyTags(names)` 按名字查建）；仅当 ref 缺 `tagUid`（早期中间版本文件）时兼容回退；

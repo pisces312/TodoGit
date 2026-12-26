@@ -70,7 +70,7 @@ class GitTaskImporter @Inject constructor(
         skipIfLocalNewer: Boolean = false,
     ): Boolean = withContext(Dispatchers.IO) {
         val backup = try {
-            lenientJson.decodeFromString(TaskBackup.serializer(), content)
+            decodeTaskFile(content)
         } catch (e: Exception) {
             tag().e(e, "Failed to parse task file")
             return@withContext false
@@ -78,7 +78,10 @@ class GitTaskImporter @Inject constructor(
         applyTaskBackup(backup, expectedUuid, skipIfLocalNewer)
     }
 
-    private suspend fun applyTaskBackup(
+    internal fun decodeTaskFile(content: String): TaskBackup =
+        lenientJson.decodeFromString(TaskBackup.serializer(), content)
+
+    internal suspend fun applyTaskBackup(
         backup: TaskBackup,
         expectedUuid: String?,
         skipIfLocalNewer: Boolean,

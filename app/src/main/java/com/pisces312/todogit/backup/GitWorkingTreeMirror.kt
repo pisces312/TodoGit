@@ -96,8 +96,7 @@ class GitWorkingTreeMirror @Inject constructor(
                 return@launch
             }
             try {
-                flushNow()
-                pendingFlush = false
+                if (flushNow() != null) pendingFlush = false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -124,8 +123,7 @@ class GitWorkingTreeMirror @Inject constructor(
                             return@collect
                         }
                         try {
-                            flushNow()
-                            pendingFlush = false
+                            if (flushNow() != null) pendingFlush = false
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -140,7 +138,13 @@ class GitWorkingTreeMirror @Inject constructor(
         }
     }
 
-    suspend fun flushNow(): MirrorStats = gitRepoLock.withLock { flushUnderLock() }
+    suspend fun flushNow(): MirrorStats? = gitRepoLock.withLock {
+        if (conflictStore.hasConflicts || database.gitSyncCheckpointDao().pending() != null) {
+            pendingFlush = true
+            return@withLock null
+        }
+        flushUnderLock()
+    }
 
     /** Call only while holding [GitRepoLock]. */
     suspend fun flushUnderLock(
