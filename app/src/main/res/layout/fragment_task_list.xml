@@ -121,7 +121,7 @@
           android:layout_marginStart="8dp"
           android:contentDescription="@string/git_sync_expand"
           android:src="@drawable/ic_keyboard_arrow_down_black_24dp"
-          android:tint="?attr/colorControlNormal" />
+          app:tint="?attr/colorControlNormal" />
 
       <ImageButton
           android:id="@+id/syncProgressClose"
@@ -132,7 +132,7 @@
           android:contentDescription="@android:string/cancel"
           android:padding="4dp"
           android:src="@drawable/ic_outline_clear_24px"
-          android:tint="?attr/colorControlNormal" />
+          app:tint="?attr/colorControlNormal" />
     </LinearLayout>
 
     <LinearLayout
