@@ -15,7 +15,16 @@ import org.eclipse.jgit.merge.MergeStrategy
 import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.transport.RefSpec
 import org.eclipse.jgit.transport.RemoteRefUpdate
+import org.eclipse.jgit.diff.DiffEntry
+import org.eclipse.jgit.lib.Constants
+import org.eclipse.jgit.lib.ObjectId
+import org.eclipse.jgit.treewalk.CanonicalTreeParser
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import com.pisces312.todogit.R
+import com.pisces312.todogit.broadcast.RefreshBroadcaster
 import com.pisces312.todogit.preferences.Preferences
 import timber.log.Timber
 import java.io.File
@@ -31,12 +40,14 @@ sealed class GitSyncResult {
 
 @Singleton
 class GitSyncManager @Inject constructor(
-    private val gitJsonExporter: GitJsonExporter,
     private val sshKeyManager: SshKeyManager,
     private val preferences: Preferences,
     private val conflictStore: GitConflictStore,
     private val gitTaskImporter: GitTaskImporter,
     private val gitSyncEvents: GitSyncEvents,
+    private val gitWorkingTreeMirror: GitWorkingTreeMirror,
+    private val gitRepoLock: GitRepoLock,
+    private val refreshBroadcaster: RefreshBroadcaster,
     @ApplicationContext private val context: Context,
 ) {
     private val repoDir = File(context.filesDir, GIT_SYNC_DIR)
@@ -53,7 +64,7 @@ class GitSyncManager @Inject constructor(
     /**
      * Clone the remote repository or open the existing local clone.
      */
-    suspend fun initOrCloneRepo(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult = withContext(Dispatchers.IO) {
+    private suspend fun initOrCloneRepo(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult = withContext(Dispatchers.IO) {
         val repoUrl = getRepoUrl()
         if (repoUrl.isBlank()) {
             return@withContext GitSyncResult.Error("Git repository URL not configured")
@@ -65,17 +76,17 @@ class GitSyncManager @Inject constructor(
         if (isRepoInitialized) {
             // Verify the remote URL matches
             try {
-                val git = Git.open(repoDir)
-                val storedUrl = git.repository.config.getString("remote", "origin", "url")
-                if (storedUrl != repoUrl) {
-                    // URL changed, update it
-                    git.remoteSetUrl()
-                        .setRemoteName("origin")
-                        .setRemoteUri(org.eclipse.jgit.transport.URIish(repoUrl))
-                        .call()
-                    tag().i("Updated remote URL from $storedUrl to $repoUrl")
+                Git.open(repoDir).use { git ->
+                    val storedUrl = git.repository.config.getString("remote", "origin", "url")
+                    if (storedUrl != repoUrl) {
+                        // URL changed, update it
+                        git.remoteSetUrl()
+                            .setRemoteName("origin")
+                            .setRemoteUri(org.eclipse.jgit.transport.URIish(repoUrl))
+                            .call()
+                        tag().i("Updated remote URL from $storedUrl to $repoUrl")
+                    }
                 }
-                git.close()
                 return@withContext GitSyncResult.Success(0)
             } catch (e: Exception) {
                 tag().w(e, "Failed to open existing repo, will re-clone")
@@ -135,16 +146,29 @@ class GitSyncManager @Inject constructor(
     }
 
     /**
-     * Perform the full sync: (clone) → checkout → merge pull → export → add → commit → push.
-     * Step-by-step progress is reported to [GitSyncEvents] for the UI, and every step
-     * verifies its real outcome (in particular push ref statuses, which JGit does not throw on).
+     * Perform git sync. Local DB changes are continuously mirrored into the working tree files by
+     * [GitWorkingTreeMirror]; when sync is triggered we simply commit current working-tree changes,
+     * merge with remote (native 3-way git merge), apply changed files from the merge into local DB,
+     * and push.
      */
-    suspend fun syncToGit(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult = withContext(Dispatchers.IO) {
+    suspend fun syncToGit(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult {
+        gitWorkingTreeMirror.setPaused(true)
+        try {
+            return gitRepoLock.withLock { syncToGitLocked(onStep) }
+        } finally {
+            gitWorkingTreeMirror.setPaused(false)
+        }
+    }
+
+    /** Runs under [GitRepoLock] with mirror paused. Never call [syncToGit] from inside here. */
+    private suspend fun syncToGitLocked(onStep: (GitSyncStep) -> Unit): GitSyncResult = withContext(Dispatchers.IO) {
         legacyOnStep = onStep
         val repoUrl = getRepoUrl()
-        tag().i("=== Git sync started (repo=${maskUrl(repoUrl)}, branch=${getBranchName()}) ===")
+        val branchName = getBranchName()
+        val hadRepo = isRepoInitialized
+        tag().i("=== Git sync started (repo=${maskUrl(repoUrl)}, branch=$branchName) ===")
         beginProgress(buildList {
-            if (!isRepoInitialized) add(GitSyncStep.CLONING)
+            if (!hadRepo) add(GitSyncStep.CLONING)
             add(GitSyncStep.PULLING)
             add(GitSyncStep.EXPORTING)
             add(GitSyncStep.COMMITTING)
@@ -170,7 +194,18 @@ class GitSyncManager @Inject constructor(
             stepFail(msg)
             return@withContext GitSyncResult.Conflicts(count)
         }
+        val authorName = getAuthorName()
+        val authorEmail = getAuthorEmail()
+        if (authorName.isBlank() || authorEmail.isBlank()) {
+            val message = "Git author name and email must be configured"
+            tag().e("Sync aborted: $message")
+            stepFail(message)
+            return@withContext GitSyncResult.Error(message)
+        }
 
+        var justCloned = false
+        // Must snapshot before pre-merge flushUnderLock(), which writes the ledger file and flips this flag.
+        val hadPersistedLedger = gitWorkingTreeMirror.hasPersistedLedger
         if (!isRepoInitialized) {
             tag().i("Repo not initialized, cloning")
             stepBegin(GitSyncStep.CLONING)
@@ -179,35 +214,53 @@ class GitSyncManager @Inject constructor(
                 stepFail(initResult.message)
                 return@withContext initResult
             }
+            justCloned = true
+            gitWorkingTreeMirror.clearCaches()
             stepSuccess("cloned")
+        } else {
+            // Ensure stored remote URL matches current setting if user edited it
+            try {
+                initOrCloneRepo {}
+            } catch (e: Exception) {
+                tag().w(e, "Failed to verify remote URL config")
+            }
         }
 
         try {
-            val (hasChanges, exportedCount) = Git.open(repoDir).use { git ->
-                val branchName = getBranchName()
+            val (pushedNewCommits, taskCount) = Git.open(repoDir).use { git ->
+                val targetRef = "refs/heads/$branchName"
 
-                // 1. Checkout + merge pull
-                stepBegin(GitSyncStep.PULLING)
-                tag().i("Checking out branch $branchName")
-                checkoutBranch(git)
-                val prePullHead = git.repository.resolve("HEAD")?.abbreviate(7)?.name() ?: "unborn"
-                tag().i("Local HEAD before merge: $prePullHead")
-
-                // Discard leftover uncommitted export files from earlier failed runs so merge/checkout
-                // does not fail with CheckoutConflictException on stale files.
-                if (git.repository.resolve("HEAD") != null) {
-                    val preStatus = git.status().call()
-                    if (!preStatus.isClean) {
-                        tag().w("Working tree has leftover uncommitted changes, resetting to HEAD before merge")
-                        git.reset().setMode(ResetCommand.ResetType.HARD).setRef("HEAD").call()
-                    }
+                // Clean stale merge lock left by a killed process (local commits/DB are untouched).
+                // Only reached when conflictStore has no pending conflicts (checked above).
+                if (File(git.repository.directory, Constants.MERGE_HEAD).exists()) {
+                    tag().w("Stale MERGE_HEAD found; resetting stale merge state before committing local files")
+                    git.reset().setMode(ResetCommand.ResetType.HARD).setRef("HEAD").call()
+                    gitWorkingTreeMirror.clearCaches()
                 }
 
-                tag().i("Merging remote branch $branchName")
+                // 1. Pull (commit local working-tree modifications first, then native fetch + merge)
+                stepBegin(GitSyncStep.PULLING)
+
+                // Align working tree files with current DB edits before committing (never touches remote-only files)
+                gitWorkingTreeMirror.flushUnderLock()
+
+                if (git.repository.fullBranch != targetRef) {
+                    // Commit dirty working tree on current branch first so branch checkout cannot conflict
+                    commitWorkingTreeIfNeeded(git, authorName, authorEmail, "sync: local changes before branch switch")
+                    checkoutBranch(git)
+                    gitWorkingTreeMirror.flushUnderLock()
+                    commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
+                } else {
+                    commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
+                }
+
+                val preMergeHead = git.repository.resolve("HEAD")?.name
+                tag().i("Local HEAD before merge: ${preMergeHead?.take(7) ?: "unborn"}")
+
                 when (val outcome = mergeRemote(git)) {
                     is MergeOutcome.Conflicting -> {
-                        conflictStore.save(outcome.preMergeHead, outcome.conflicts)
-                        tag().w("Merge produced ${outcome.conflicts.size} conflicts, sync paused")
+                        conflictStore.save(preMergeHead, outcome.conflicts)
+                        tag().w("Merge produced ${outcome.conflicts.size} conflicts, sync paused for manual resolution")
                         stepFail(context.getString(R.string.git_sync_conflicts, outcome.conflicts.size))
                         return@withContext GitSyncResult.Conflicts(outcome.conflicts.size)
                     }
@@ -217,41 +270,37 @@ class GitSyncManager @Inject constructor(
                         return@withContext GitSyncResult.Error("Pull failed: ${outcome.message}")
                     }
                     else -> {
-                        val postHead = git.repository.resolve("HEAD")?.abbreviate(7)?.name() ?: "unborn"
-                        tag().i("Pull complete ($outcome), HEAD=$postHead")
-                        stepSuccess()
+                        val postHead = git.repository.resolve("HEAD")
+                        tag().i("Pull merge complete ($outcome), HEAD=${postHead?.abbreviate(7)?.name()}")
+
+                        // 2. Apply changed files from this merge into local Room DB so UI sees remote changes
+                        val applySummary = applyMergedFilesToDb(git, preMergeHead, justCloned || !hadPersistedLedger)
+                        refreshBroadcaster.broadcastRefresh()
+                        stepSuccess(applySummary)
                     }
                 }
 
-                // 2. Export JSON files
+                // 3. Exporting = incremental reconciliation of working tree with (post-import) DB
                 stepBegin(GitSyncStep.EXPORTING)
-                val taskCount = gitJsonExporter.exportTo(repoDir)
-                val taskFiles = File(repoDir, GitJsonExporter.TASKS_DIR)
-                    .listFiles()?.count { it.extension == "json" } ?: 0
-                tag().i("Exported $taskCount tasks ($taskFiles task files in working tree)")
-                stepSuccess("$taskCount tasks")
-
-                // 3. Stage & commit
-                git.add().addFilepattern(".").setRenormalize(false).call()
-                git.add().setUpdate(true).addFilepattern(".").setRenormalize(false).call()
-                val status = git.status().call()
-                val hasChanges = status.hasUncommittedChanges()
+                val stats = gitWorkingTreeMirror.flushUnderLock()
                 tag().i(
-                    "git add done: added=${status.added.size} changed=${status.changed.size} " +
-                        "removed=${status.removed.size} modified=${status.modified.size} " +
-                        "missing=${status.missing.size} untracked=${status.untracked.size}, hasChanges=$hasChanges"
+                    "Incremental file sync: ${stats.written} file(s) written, ${stats.deleted} removed, " +
+                        "${stats.taskCount} tasks total"
                 )
+                stepSuccess("${stats.taskCount} tasks")
 
-                if (hasChanges) {
-                    stepBegin(GitSyncStep.COMMITTING)
-                    val authorName = getAuthorName()
-                    val authorEmail = getAuthorEmail()
-                    if (authorName.isBlank() || authorEmail.isBlank()) {
-                        val message = "Git author name and email must be configured"
-                        stepFail(message)
-                        return@withContext GitSyncResult.Error(message)
-                    }
-                    val commitMessage = buildCommitMessage(taskCount)
+                // 4. Commit any remaining working tree changes
+                stepBegin(GitSyncStep.COMMITTING)
+                stageAll(git)
+                val status = git.status().call()
+                val hasWorkingTreeChanges = status.hasUncommittedChanges()
+                tag().i(
+                    "git status: added=${status.added.size} changed=${status.changed.size} " +
+                        "removed=${status.removed.size} modified=${status.modified.size} " +
+                        "missing=${status.missing.size} untracked=${status.untracked.size}, hasChanges=$hasWorkingTreeChanges"
+                )
+                if (hasWorkingTreeChanges) {
+                    val commitMessage = buildCommitMessage(stats.taskCount)
                     val commit = git.commit()
                         .setCommitter(authorName, authorEmail)
                         .setAuthor(authorName, authorEmail)
@@ -261,14 +310,14 @@ class GitSyncManager @Inject constructor(
                     tag().i("Committed $shortSha: $commitMessage")
                     stepSuccess(shortSha)
                 } else {
-                    stepBegin(GitSyncStep.COMMITTING)
                     tag().i("No changes to commit (index matches HEAD)")
                     stepSkip("no changes")
                 }
 
-                // 4. Push (verify both ancestry and per-ref push status; JGit does not throw on rejection)
+                // 5. Push (verify ancestry and per-ref push status; JGit does not throw on rejection)
                 stepBegin(GitSyncStep.PUSHING)
                 val localHead = git.repository.resolve("HEAD")
+                val remoteTrackingBeforePush = git.repository.findRef("refs/remotes/origin/$branchName")?.objectId
                 val remoteTrackingRef = git.repository.findRef("refs/remotes/origin/$branchName")
                 if (remoteTrackingRef != null && localHead != null) {
                     RevWalk(git.repository).use { walk ->
@@ -319,7 +368,6 @@ class GitSyncManager @Inject constructor(
                     return@withContext GitSyncResult.Error(msg)
                 }
                 if (!sawUpdate) {
-                    // Fallback verification if the server sent no per-ref report
                     val remoteSha = git.lsRemote()
                         .setRemote("origin")
                         .setHeads(true)
@@ -337,13 +385,19 @@ class GitSyncManager @Inject constructor(
                 }
                 tag().i("Push succeeded on origin/$branchName")
                 stepSuccess("origin/$branchName")
-                hasChanges to taskCount
+
+                val didPushCommits = localHead != null && localHead.name != remoteTrackingBeforePush?.name
+                didPushCommits to stats.taskCount
             }
 
             preferences.setLong(R.string.p_git_sync_last, System.currentTimeMillis())
             finishProgress()
-            val result = if (hasChanges) GitSyncResult.Success(exportedCount) else GitSyncResult.NoChanges(exportedCount)
-            tag().i("Sync complete: ${if (hasChanges) "$exportedCount tasks pushed" else "no changes, remote up to date"}")
+            val result = if (pushedNewCommits) {
+                GitSyncResult.Success(taskCount)
+            } else {
+                GitSyncResult.NoChanges(taskCount)
+            }
+            tag().i("Sync complete: ${if (pushedNewCommits) "$taskCount tasks synced to remote" else "no changes, remote up to date"}")
             result
         } catch (e: TransportException) {
             tag().e(e, "Transport error during sync")
@@ -354,6 +408,214 @@ class GitSyncManager @Inject constructor(
             stepFail(e.localizedMessage ?: e.toString())
             GitSyncResult.Error("Sync failed: ${e.localizedMessage ?: e.message}", e)
         }
+    }
+
+    private fun stageAll(git: Git) {
+        git.add().addFilepattern(".").setRenormalize(false).call()
+        git.add().setUpdate(true).addFilepattern(".").setRenormalize(false).call()
+    }
+
+    /** Stage and commit local working tree changes before pulling so nothing is lost by reset/checkout. */
+    private fun commitWorkingTreeIfNeeded(
+        git: Git,
+        authorName: String,
+        authorEmail: String,
+        message: String?,
+    ): Boolean {
+        stageAll(git)
+        val st = git.status().call()
+        if (!st.hasUncommittedChanges()) return false
+        val modifiedCount = st.modified.size + st.changed.size + st.added.size
+        val removedCount = st.removed.size + st.missing.size
+        val msg = message ?: "sync: local edits (+$modifiedCount ~$removedCount files)"
+        val commit = git.commit()
+            .setCommitter(authorName, authorEmail)
+            .setAuthor(authorName, authorEmail)
+            .setMessage(msg)
+            .call()
+        tag().i("Committed local working-tree changes ${commit.name.take(7)}: $msg")
+        return true
+    }
+
+    /**
+     * After a clean git merge, import changed task/list files into local DB:
+     * - Files touched by merge (preMergeHead..postMergeHead) are applied directly (git already did 3-way merge).
+     * - On first run after clone or app upgrade (no mirror ledger yet), also reconcile existing working-tree
+     *   files that are newer or missing in local DB (timestamp check avoids clobbering newer local edits).
+     * - Remote file deletions ('D') delete corresponding local rows.
+     */
+    private suspend fun applyMergedFilesToDb(
+        git: Git,
+        preMergeHead: String?,
+        forceInitialReconcile: Boolean,
+    ): String {
+        val repo = git.repository
+        val postHead = repo.resolve("HEAD")
+        val diffs = try {
+            computeDiffEntries(git, preMergeHead, postHead)
+        } catch (e: Exception) {
+            tag().e(e, "Failed to compute merge diff entries")
+            emptyList()
+        }
+
+        val listUpsertPaths = linkedSetOf<String>()
+        val listDeletedUuids = linkedSetOf<String>()
+        val taskUpsertPaths = linkedSetOf<String>()
+        val taskDeletedUuids = linkedSetOf<String>()
+
+        for (entry in diffs) {
+            when (entry.changeType) {
+                DiffEntry.ChangeType.DELETE -> {
+                    val p = entry.oldPath
+                    when {
+                        p.startsWith(GitJsonExporter.LISTS_DIR + "/") && p.endsWith(".json") ->
+                            listDeletedUuids += pathToFileKey(p, GitJsonExporter.LISTS_DIR)
+                        p.startsWith(GitJsonExporter.TASKS_DIR + "/") && p.endsWith(".json") ->
+                            taskDeletedUuids += pathToFileKey(p, GitJsonExporter.TASKS_DIR)
+                    }
+                }
+                else -> {
+                    val p = entry.newPath
+                    when {
+                        p.startsWith(GitJsonExporter.LISTS_DIR + "/") && p.endsWith(".json") ->
+                            listUpsertPaths += p
+                        p.startsWith(GitJsonExporter.TASKS_DIR + "/") && p.endsWith(".json") ->
+                            taskUpsertPaths += p
+                    }
+                }
+            }
+        }
+
+        val needsInitialReconcile = forceInitialReconcile || preMergeHead == null
+        val reconcileListPaths = linkedSetOf<String>()
+        val reconcileTaskPaths = linkedSetOf<String>()
+        if (needsInitialReconcile) {
+            collectJsonFiles(repoDir, GitJsonExporter.LISTS_DIR)
+                .filter { it !in listUpsertPaths && pathToFileKey(it, GitJsonExporter.LISTS_DIR) !in listDeletedUuids }
+                .forEach { reconcileListPaths += it }
+            collectJsonFiles(repoDir, GitJsonExporter.TASKS_DIR)
+                .filter { it !in taskUpsertPaths && pathToFileKey(it, GitJsonExporter.TASKS_DIR) !in taskDeletedUuids }
+                .forEach { reconcileTaskPaths += it }
+        }
+
+        tag().i(
+            "Applying pull to DB: diffLists=${listUpsertPaths.size}, diffTasks=${taskUpsertPaths.size}, " +
+                "delLists=${listDeletedUuids.size}, delTasks=${taskDeletedUuids.size}, " +
+                "reconcileLists=${reconcileListPaths.size}, reconcileTasks=${reconcileTaskPaths.size}, " +
+                "initialReconcile=$needsInitialReconcile"
+        )
+
+        var appliedLists = 0
+        var appliedTasks = 0
+        var deletedTasks = 0
+        var deletedLists = 0
+        val parentLinks = ArrayList<Pair<String, String>>()
+
+        // Order: list upserts -> task upserts -> parent links -> task deletes -> list deletes
+        for (path in (listUpsertPaths + reconcileListPaths)) {
+            val file = File(repoDir, path)
+            if (!file.exists()) continue
+            runCatching {
+                if (gitTaskImporter.importListFile(file.readText())) appliedLists++
+            }.onFailure { tag().e(it, "Failed to import list $path") }
+        }
+
+        for (path in taskUpsertPaths) {
+            val file = File(repoDir, path)
+            if (!file.exists()) continue
+            try {
+                val text = file.readText()
+                if (gitTaskImporter.importTaskFile(text, skipIfLocalNewer = false)) appliedTasks++
+                extractParentLink(path, text)?.let { parentLinks += it }
+            } catch (e: Exception) {
+                tag().e(e, "Failed to import task $path")
+            }
+        }
+
+        for (path in reconcileTaskPaths) {
+            val file = File(repoDir, path)
+            if (!file.exists()) continue
+            try {
+                val text = file.readText()
+                if (gitTaskImporter.importTaskFile(text, skipIfLocalNewer = true)) appliedTasks++
+                extractParentLink(path, text)?.let { parentLinks += it }
+            } catch (e: Exception) {
+                tag().e(e, "Failed to reconcile task $path")
+            }
+        }
+
+        try {
+            gitTaskImporter.applyParentLinks(parentLinks)
+        } catch (e: Exception) {
+            tag().e(e, "Failed to apply batch parent links")
+        }
+
+        for (uuid in taskDeletedUuids) {
+            runCatching {
+                gitTaskImporter.deleteTaskByUuid(uuid)
+                deletedTasks++
+            }.onFailure { tag().e(it, "Failed to delete task $uuid from DB") }
+        }
+
+        for (uuid in listDeletedUuids) {
+            runCatching {
+                gitTaskImporter.deleteListByUuid(uuid)
+                deletedLists++
+            }.onFailure { tag().e(it, "Failed to delete list $uuid from DB") }
+        }
+
+        tag().i("Applied pull to DB: tasks +$appliedTasks / -$deletedTasks, lists +$appliedLists / -$deletedLists")
+        return if (appliedTasks + deletedTasks > 0) {
+            "applied ${appliedTasks + deletedTasks} task changes"
+        } else {
+            "up to date"
+        }
+    }
+
+    private fun computeDiffEntries(
+        git: Git,
+        preMergeHead: String?,
+        postHead: ObjectId?,
+    ): List<DiffEntry> {
+        if (postHead == null) return emptyList()
+        val repo = git.repository
+        val newTreeId = repo.resolve("${postHead.name}^{tree}") ?: return emptyList()
+        val oldTreeId = if (preMergeHead != null) {
+            repo.resolve("$preMergeHead^{tree}") ?: Constants.EMPTY_TREE_ID
+        } else {
+            Constants.EMPTY_TREE_ID
+        }
+        return repo.newObjectReader().use { reader ->
+            val oldParser = CanonicalTreeParser().apply { reset(reader, oldTreeId) }
+            val newParser = CanonicalTreeParser().apply { reset(reader, newTreeId) }
+            git.diff()
+                .setOldTree(oldParser)
+                .setNewTree(newParser)
+                .call()
+        }
+    }
+
+    private fun pathToFileKey(path: String, dirName: String): String =
+        path.removePrefix("$dirName/").removeSuffix(".json")
+
+    private fun collectJsonFiles(repoDir: File, dirName: String): List<String> {
+        val dir = File(repoDir, dirName)
+        if (!dir.exists()) return emptyList()
+        return dir.listFiles { f -> f.isFile && f.extension == "json" }
+            .orEmpty()
+            .map { "$dirName/${it.name}" }
+            .sorted()
+    }
+
+    private val parentLinkJson = Json { ignoreUnknownKeys = true }
+
+    private fun extractParentLink(taskPath: String, content: String): Pair<String, String>? = try {
+        val obj = parentLinkJson.parseToJsonElement(content).jsonObject
+        val parentUuid = obj["parentUuid"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val childUuid = pathToFileKey(taskPath, GitJsonExporter.TASKS_DIR).takeIf { it.isNotBlank() }
+        if (parentUuid != null && childUuid != null) childUuid to parentUuid else null
+    } catch (e: Exception) {
+        null
     }
 
     private fun maskUrl(url: String): String =
@@ -552,6 +814,20 @@ class GitSyncManager @Inject constructor(
     suspend fun resolveConflicts(
         resolutions: Map<String, GitResolution>,
         onStep: (GitSyncStep) -> Unit = {},
+    ): GitSyncResult {
+        gitWorkingTreeMirror.setPaused(true)
+        try {
+            return gitRepoLock.withLock {
+                resolveConflictsLocked(resolutions, onStep)
+            }
+        } finally {
+            gitWorkingTreeMirror.setPaused(false)
+        }
+    }
+
+    private suspend fun resolveConflictsLocked(
+        resolutions: Map<String, GitResolution>,
+        onStep: (GitSyncStep) -> Unit,
     ): GitSyncResult = withContext(Dispatchers.IO) {
         val conflicts = conflictStore.conflicts
         if (conflicts.isEmpty()) {
@@ -568,49 +844,63 @@ class GitSyncManager @Inject constructor(
         }
         try {
             onStep(GitSyncStep.COMMITTING)
-            val git = Git.open(repoDir)
-            conflicts.forEach { conflict ->
-                val chosen = when (resolutions[conflict.path]) {
-                    GitResolution.OURS -> conflict.ours
-                    else -> conflict.theirs
-                }
-                val file = File(repoDir, conflict.path)
-                if (chosen == null) {
-                    file.delete()
-                } else {
-                    file.parentFile?.mkdirs()
-                    file.writeText(chosen)
-                }
-            }
-            git.add().addFilepattern(".").setRenormalize(false).call()
-            git.add().setUpdate(true).addFilepattern(".").setRenormalize(false).call()
-            git.commit()
-                .setCommitter(authorName, authorEmail)
-                .setAuthor(authorName, authorEmail)
-                .setMessage("merge: resolve ${conflicts.size} conflicts")
-                .call()
-            git.close()
-            tag().i("Merge committed with ${conflicts.size} resolutions")
-
-            // Import "keep remote" task choices into the local DB, otherwise the
-            // upcoming export would overwrite the remote version with local DB state.
-            conflicts
-                .filter { resolutions[it.path] == GitResolution.THEIRS && it.isTaskConflict }
-                .forEach { conflict ->
-                    try {
-                        if (conflict.theirs != null) {
-                            gitTaskImporter.importTaskFile(conflict.theirs)
-                        } else {
-                            gitTaskImporter.deleteTaskByUuid(
-                                GitTaskImporter.uuidFromPath(conflict.path)
-                            )
-                        }
-                    } catch (e: Exception) {
-                        tag().e(e, "Failed to import remote version for ${conflict.path}")
+            Git.open(repoDir).use { git ->
+                conflicts.forEach { conflict ->
+                    val chosen = when (resolutions[conflict.path]) {
+                        GitResolution.OURS -> conflict.ours
+                        else -> conflict.theirs
+                    }
+                    val file = File(repoDir, conflict.path)
+                    if (chosen == null) {
+                        file.delete()
+                    } else {
+                        file.parentFile?.mkdirs()
+                        file.writeText(chosen)
                     }
                 }
+                stageAll(git)
+                git.commit()
+                    .setCommitter(authorName, authorEmail)
+                    .setAuthor(authorName, authorEmail)
+                    .setMessage("merge: resolve ${conflicts.size} conflicts")
+                    .call()
+            }
+            tag().i("Merge committed with ${conflicts.size} resolutions")
+
+            // Apply "keep remote" choices into local DB (both tasks and lists), otherwise the
+            // upcoming flushUnderLock would overwrite the merged files with local DB state.
+            val parentLinks = ArrayList<Pair<String, String>>()
+            for (conflict in conflicts) {
+                if (resolutions[conflict.path] != GitResolution.THEIRS) continue
+                try {
+                    when {
+                        conflict.path.startsWith(GitJsonExporter.LISTS_DIR + "/") -> {
+                            val listUuid = conflict.path.removePrefix("${GitJsonExporter.LISTS_DIR}/").removeSuffix(".json")
+                            if (conflict.theirs != null) {
+                                gitTaskImporter.importListFile(conflict.theirs)
+                            } else {
+                                gitTaskImporter.deleteListByUuid(listUuid)
+                            }
+                        }
+                        conflict.path.startsWith(GitJsonExporter.TASKS_DIR + "/") || conflict.isTaskConflict -> {
+                            if (conflict.theirs != null) {
+                                gitTaskImporter.importTaskFile(conflict.theirs)
+                                extractParentLink(conflict.path, conflict.theirs)?.let { parentLinks += it }
+                            } else {
+                                gitTaskImporter.deleteTaskByUuid(GitTaskImporter.uuidFromPath(conflict.path))
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    tag().e(e, "Failed to apply resolved remote version for ${conflict.path}")
+                }
+            }
+            gitTaskImporter.applyParentLinks(parentLinks)
             conflictStore.clear()
-            syncToGit(onStep)
+            gitWorkingTreeMirror.flushUnderLock()
+            val result = syncToGitLocked(onStep)
+            refreshBroadcaster.broadcastRefresh()
+            result
         } catch (e: Exception) {
             tag().e(e, "Failed to resolve conflicts")
             GitSyncResult.Error("Resolve failed: ${e.localizedMessage}", e)
@@ -618,24 +908,35 @@ class GitSyncManager @Inject constructor(
     }
 
     /**
-     * Abort the pending merge: hard-reset to the pre-merge HEAD and clear the
-     * conflict store. Local un-pushed commits are lost; remote wins entirely.
+     * Abort the pending merge: hard-reset back to the pre-merge HEAD (local commits made before the
+     * merge are preserved; merge changes are discarded) and clear the conflict store.
      */
-    suspend fun abortMerge(): Boolean = withContext(Dispatchers.IO) {
-        val head = conflictStore.preMergeHead ?: return@withContext false
+    suspend fun abortMerge(): Boolean {
+        gitWorkingTreeMirror.setPaused(true)
         try {
-            val git = Git.open(repoDir)
-            git.reset()
-                .setMode(ResetCommand.ResetType.HARD)
-                .setRef(head)
-                .call()
-            git.close()
-            conflictStore.clear()
-            tag().i("Merge aborted, reset to $head")
-            true
-        } catch (e: Exception) {
-            tag().e(e, "Failed to abort merge")
-            false
+            return gitRepoLock.withLock {
+                val head = conflictStore.preMergeHead ?: return@withLock false
+                withContext(Dispatchers.IO) {
+                    try {
+                        Git.open(repoDir).use { git ->
+                            git.reset()
+                                .setMode(ResetCommand.ResetType.HARD)
+                                .setRef(head)
+                                .call()
+                        }
+                        conflictStore.clear()
+                        gitWorkingTreeMirror.flushUnderLock()
+                        refreshBroadcaster.broadcastRefresh()
+                        tag().i("Merge aborted, reset to $head")
+                        true
+                    } catch (e: Exception) {
+                        tag().e(e, "Failed to abort merge")
+                        false
+                    }
+                }
+            }
+        } finally {
+            gitWorkingTreeMirror.setPaused(false)
         }
     }
 
@@ -686,8 +987,17 @@ class GitSyncManager @Inject constructor(
     /**
      * Delete the local git repo to force a fresh clone on next sync.
      */
-    fun resetLocalRepo() {
-        repoDir.deleteRecursively()
+    suspend fun resetLocalRepo() = withContext(Dispatchers.IO) {
+        gitWorkingTreeMirror.setPaused(true)
+        try {
+            gitRepoLock.withLock {
+                repoDir.deleteRecursively()
+                conflictStore.clear()
+                gitWorkingTreeMirror.clearCaches()
+            }
+        } finally {
+            gitWorkingTreeMirror.setPaused(false)
+        }
         tag().i("Local git repo deleted")
     }
 

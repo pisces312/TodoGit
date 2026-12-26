@@ -64,6 +64,7 @@ class TasksApplication : Application(), Configuration.Provider {
     @Inject lateinit var workManager: Lazy<WorkManager>
     @Inject lateinit var locationService: Lazy<LocationService>
     @Inject lateinit var pebbleService: PebbleService
+    @Inject lateinit var gitWorkingTreeMirror: com.pisces312.todogit.backup.GitWorkingTreeMirror
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -80,6 +81,7 @@ class TasksApplication : Application(), Configuration.Provider {
         ThemeBase.getThemeBase(preferences, inventory, null).setDefaultNightMode()
         localBroadcastManager.registerRefreshReceiver(RefreshBroadcastReceiver())
         // TodoGit: removed subscription -> Firebase SKU reporting.
+        gitWorkingTreeMirror.start()
         backgroundWork()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {

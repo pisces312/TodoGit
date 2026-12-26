@@ -200,8 +200,10 @@ class GitSyncViewModel @Inject constructor(
     }
 
     fun resetLocalRepo() {
-        gitSyncManager.resetLocalRepo()
-        refreshLastSyncSummary()
+        viewModelScope.launch {
+            gitSyncManager.resetLocalRepo()
+            refreshLastSyncSummary()
+        }
     }
 
     private fun refreshLastSyncSummary() {

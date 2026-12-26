@@ -1,33 +1,59 @@
-# Tasks.org Git Sync 功能设计文档
+# TodoGit Git Sync 功能设计文档
 
 > 创建时间：2026-05-01
-> 状态：编码完成（待构建验证）
+> 状态：**已更新为「常驻增量工作区镜像 + 原生 Git 闭环」架构（2026-12-26 落地）**
+> 权威方案记录：`D:\workspace\design\TodoGit\git-sync-v2-plan.md`（v2 格式/冲突处理/历史压缩 + 第 7 节增量镜像架构）。
 
 ## 一、功能概述
 
-为 Tasks.org 添加「同步到 Git 仓库」功能，手动触发时将任务数据（JSON）提交并推送到指定的 Git 远程仓库。
+TodoGit 的唯一同步方式。应用内部常驻一个 Git 仓库工作区（`filesDir/git-sync/`），界面上的增删改只通过镜像器增量映射到工作区 JSON 文件，**绝不自动触发 Git 网络同步**；只有用户触发同步（下拉刷新 / 「立即同步」，走 `GitSyncWorker`）时才把工作区改动 commit、与远端 merge、把合并引入的文件变更回写 Room DB，再 push。
 
-- 认证方式：**仅 SSH Key**（从文件管理器选择 key 文件，复制到应用内部缓存）
-- 导出格式：**Git-diff 友好的 JSON**（pretty-print + 确定性排序 + 剔除噪音字段）
-- 触发方式：手动点击「立即同步」按钮
+- 认证方式：**仅 SSH Key**（mwiede jsch，私钥存应用内部存储）
+- 存储格式：**v2 一实体一文件 JSON**（pretty-print 2 空格缩进 + 确定性排序 + 剔除设备私有字段）
+- 冲突处理：按文件（任务/清单）手动三选一（保留本地 / 保留远端 / 放弃合并），界面在 `GitConflictsActivity`
 
 ## 二、核心流程
 
+### 1. 日常本地增删改（离线、无网络）
 ```
-用户点击「立即同步」
-  → GitJsonExporter 导出 JSON 到 git repo 工作目录
-  → JGit: git add .
-  → JGit: git commit（自动生成 commit message，含时间戳）
-  → JGit: git push（SSH 认证）
-  → 更新上次同步时间
+Room DB 增删改
+  → InvalidationTracker Flow（防抖 1.5s，暂停/冲突期间打 pendingFlush 补刷标记）
+  → GitWorkingTreeMirror.flushNow()（持 GitRepoLock）
+  → 用 GitMirrorDao 轻量投影计算每任务 64 位签名（modified/deleted/parent + 子表哈希排序折叠）
+  → 仅签名变化或磁盘文件缺失的任务批量 taskDao.fetch 后序列化
+  → writeIfChanged（字节一致不写盘）；按私有账本只删“曾被本机镜像且已从 DB 物理删除”的文件
+  → 更新 filesDir/git-sync-mirror-ledger.json（账本在仓库外，不进 git）
+```
+此过程**只做工作区文件更新，不执行 commit / pull / push**。
+
+### 2. 触发同步（`GitSyncManager.syncToGit`）
+```
+setPaused(true) + GitRepoLock.withLock（全程排他）
+  → clone（若未初始化）/ 清理无冲突记录的残留 .git/MERGE_HEAD
+  → mirror.flushUnderLock() 对齐当前 DB → 工作区
+  → 分支不对先 commit 当前分支脏改动再 checkoutBranch
+  → commitWorkingTreeIfNeeded（先本地提交工作区改动，绝不先 reset --hard）
+  → 记录 preMergeHead → mergeRemote（fetch + merge RESOLVE）
+       ├─ 冲突：存 GitConflictStore，暂停同步返回 Conflicts（由用户手动处理后 resolveConflicts）
+       └─ 干净合并：applyMergedFilesToDb（按 preMergeHead..postHead 的 tree diff 回写 Room DB）
+           → broadcastRefresh() 通知界面刷新
+  → mirror.flushUnderLock()（用合并后 DB 再对齐一次，writeIfChanged 消除往返差异）
+  → stageAll + 有改动则 commit
+  → 祖先校验（origin 必须包含在本地 HEAD 中）+ git push + 逐 ref 状态校验（必要时 lsRemote 兜底）
+finally: setPaused(false)（若有 pendingFlush 自动补刷）
 ```
 
 ## 三、文件存储路径
 
 | 路径 | 用途 |
 |---|---|
-| `context.filesDir/git-sync/` | Git 仓库根目录（clone 目标） |
-| `context.filesDir/git-sync/tasks.json` | 导出的任务数据文件（固定文件名） |
+| `context.filesDir/git-sync/` | Git 仓库根目录（clone 目标、常驻工作区） |
+| `context.filesDir/git-sync/tasks/<uuid>.json` | 每任务一文件（内嵌 alarms/geofences/tag names/comments/attachments + `listUuid`/`parentUuid`；墓碑只含 `task`+`listUuid`） |
+| `context.filesDir/git-sync/lists/<uuid>.json` | 清单定义（剔除 `account`/`ctag`/`url`/`lastSync`） |
+| `context.filesDir/git-sync/tags/<sha256>.json` | 标签定义（文件名是规范化名称的 SHA-256，剔除随机 `remoteId`） |
+| `context.filesDir/git-sync/places/`、`accounts/` | 地点、本地账户定义（`accounts` 剔除 `lastSync`） |
+| `context.filesDir/git-sync/meta/` | `manifest.json`（format=2, epoch）、`filters.json`、`task-list-metadata.json`、`task-attachments.json` |
+| `context.filesDir/git-sync-mirror-ledger.json` | 镜像器私有账本（记录本机写过的实体键，防误删远端克隆文件） |
 | `context.filesDir/git-sync/.git/` | Git 元数据 |
 | `context.filesDir/ssh/` | SSH 私钥存储目录 |
 
@@ -117,118 +143,40 @@ class GitTransportCallback(
 }
 ```
 
-### 6.3 GitSyncManager
+### 6.3 同步相关核心类（2026-12-26 重构后）
 
-```kotlin
-@Singleton
-class GitSyncManager @Inject constructor(
-    private val gitJsonExporter: GitJsonExporter,
-    private val sshKeyManager: SshKeyManager,
-    private val preferences: Preferences,
-    @ApplicationContext private val context: Context,
-) {
-    // Git 仓库本地路径
-    private val repoDir get() = File(context.filesDir, "git-sync")
+| 类 | 职责 |
+|---|---|
+| `GitSyncManager` | 同步总控：`syncToGit`（包装排他锁 + mirror 暂停）、`syncToGitLocked`（内部主流程）、`mergeRemote`、`applyMergedFilesToDb`、`resolveConflicts`、`abortMerge`、`resetLocalRepo`（suspend）、`GitSyncEvents` 步骤进度上报 |
+| `GitWorkingTreeMirror` | 常驻增量工作区镜像器：监听 Room 失效通知，按任务签名只重写变化文件；只写文件，不做任何 git 网络/commit 操作 |
+| `GitMirrorDao`（`data` 模块） | 轻量签名投影查询（`tasks` + `alarms`/`tags`/`geofences`/`caldav_tasks`/`attachment`/`userActivity`） |
+| `GitTaskImporter` | 把 git 工作区中的 `tasks/`、`lists/` JSON 原地 upsert 进 Room DB（保留本机 `_id` 和远端 `modificationDate`），处理墓碑、父子链接二次回填、远端删除 |
+| `GitRepoLock` | 全仓库共享的协程 `Mutex`（**不可重入**）：所有工作区写入与 JGit 写操作都必须在其锁内串行执行 |
+| `GitJsonExporter` | 构建确定性的任务/清单/标签 JSON 文本（`buildTaskJson`、`buildListJson`、`buildTagJson`），`exportTo` 仅保留作全量重建工具，常规同步不再调用 |
 
-    suspend fun initOrCloneRepo()       — 首次 clone 或打开已有 repo
-    suspend fun syncToGit()            — 完整同步流程
-    suspend fun hasUncommittedChanges() — 检查是否有未提交更改
-    suspend fun pullFirst()            — 先 pull 再 push（处理远程变更）
-    private fun getGit(): Git          — 打开本地 repo 或抛异常
-    private fun getTransportCallback() — 构建 SSH TransportCallback
-}
-```
+### 6.4 并发与锁硬约束
 
-### 6.4 syncToGit() 详细流程
+- `GitRepoLock` 内部是不可重入的 `Mutex`，`syncToGit` 持有锁后内部调的是私有 `syncToGitLocked`（同理 `resolveConflicts` → `resolveConflictsLocked`、`flushNow` → `flushUnderLock`）。**锁内严禁调用公开包装方法（会自死锁）**。
+- 镜像器在同步和冲突解决期间 `paused = true`；暂停期间产生的 DB 变更置 `pendingFlush`，恢复非暂停时自动补刷一次。
+- `mergeRemote` 或 `applyMergedFilesToDb` 抛错都会中止本次 push（绝不把未合入远端的提交强推上去）。
 
-```kotlin
-suspend fun syncToGit() {
-    // 1. 前置检查
-    require(sshKeyManager.hasKey()) { "SSH key not configured" }
-    require(getRepoUrl().isNotBlank()) { "Git repo URL not configured" }
+## 七、GitJsonExporter — 跨设备收敛的 JSON 规范
 
-    // 2. 初始化或克隆仓库
-    initOrCloneRepo()
+`GitJsonExporter` 的输出必须满足“**序列化 → 导入另一台设备 DB → 再序列化 = 字节完全一致**”，否则不同步每次 pull 都会把本地再编码差异当改动反复 commit，造成双端乒乓覆盖。为此：
 
-    // 3. 切换到目标分支
-    checkoutBranch()
+- 任务顶层只写 `task`（`Task.serializer()`，`remoteId` 为跨设备主键）、`listUuid`、`parentUuid`，以及 `alarms`/`geofences`/`tags`/`comments`/`attachments` 数组（子项先排序）。
+- **标签只导出 `name`**（构造 `Tag(name = ...)`，`tagUid` 默认 null 省略）；本机 `tags.tag_uid` 是 `tagdata.remoteId`，各设备随机生成，导出它必然乒乓。
+- **绝不导出 `caldavTasks` 与 `vtodo`**：`caldavTasks` 含本机 `cd_remote_id`/`etag`/`isMoved` 等；`vtodo` 来自按本机账户 UUID 和本机 `cd_remote_id` 寻址的本地磁盘缓存，跨设备读不到会忽有忽无。
+- **墓碑（`deletionDate > 0`）只输出 `task` + `listUuid`**，不输出子表数组，避免本地异步清理时机改变 JSON 字节。
+- `lists/<uuid>.json` 剔除 `account`、`ctag`、`url`、`lastSync`。
+- `tags/` 文件名取 `TagData.normalize(name)` 的 SHA-256，JSON 剔除随机 `remoteId`（避免不同设备给同名标签生成不同 UUID 文件而永久重复）。
 
-    // 4. 先 pull 远程变更（避免冲突）
-    pullFirst()
-
-    // 5. 导出 JSON 到 repo 工作目录
-    gitJsonExporter.exportTo(repoDir)
-
-    // 6. git add .
-    val git = getGit()
-    git.add().addFilepattern(".").setRenormalize(false).call()
-    git.add().setUpdate(true).addFilepattern(".").setRenormalize(false).call()
-
-    // 7. 检查是否有变更
-    val status = git.status().call()
-    if (!status.hasUncommittedChanges()) {
-        // 无变更，跳过 commit/push
-        return
-    }
-
-    // 8. git commit
-    git.commit()
-        .setCommitter(getAuthorName(), getAuthorEmail())
-        .setMessage("sync: ${DateTimeFormatter.format(now)}")
-        .call()
-
-    // 9. git push
-    git.push()
-        .setRemote("origin")
-        .setRefSpecs(RefSpec(getBranchName()))
-        .setTransportConfigCallback(getTransportCallback())
-        .call()
-
-    // 10. 更新同步时间
-    preferences.setLong(R.string.p_git_last_sync, currentTimeMillis())
-}
-```
-
-## 七、GitJsonExporter — Git-diff 友好的 JSON 导出
-
-与现有 `TasksJsonExporter` 的关键区别：
-
-| | TasksJsonExporter | GitJsonExporter |
+| | `TasksJsonExporter`（本地备份文件） | `GitJsonExporter`（Git 仓库工作区） |
 |---|---|---|
-| 格式 | 压缩单行 | Pretty-print（缩进 2 空格） |
-| Key 顺序 | 随机（HashMap） | 按字母排序（TreeMap / sorted） |
-| 时间戳 | 包含 `timestamp` | 剔除（每次导出都不同，产生噪音 diff） |
-| 任务排序 | 按 ID | 按 UUID 字母排序 |
-| 文件名 | 含时间戳 `backup_20260501.json` | 固定 `tasks.json` |
-| 输出位置 | 备份目录 | git repo 工作目录 |
-| 噪音字段 | 全部导出 | 跳过 `lastSync`、`timestamp` 等 |
-
-### 7.1 确定性排序实现
-
-```kotlin
-// 使用 kotlinx.serialization 的 Json 配置
-private val gitJson = Json {
-    prettyPrint = true
-    prettyPrintIndent = "  "
-    // 确定性输出
-}
-
-// 任务按 UUID 排序
-val sortedTasks = taskIds.sortedBy { id ->
-    taskDao.fetch(id)?.uuid ?: ""
-}
-```
-
-### 7.2 数据分文件（可选，暂不实现）
-
-如果后续数据量大，可拆分：
-```
-tasks.json        ← 任务数据
-metadata.json     ← tags/filters/accounts 等元数据
-preferences.json  ← 偏好设置
-```
-
-现阶段一个 `tasks.json` 足够。
+| 用途 | 用户手动备份/恢复 JSON 文件 | Git 同步的工作区镜像格式 |
+| 文件粒度 | 单文件包含全部实体 | 一任务/清单/标签一文件 |
+| 关联表达 | 依赖 `caldavTasks` 行 | 用稳定的 `listUuid` / `parentUuid` |
+| 设备私有字段 | 备份场景需要保留恢复 | 一律剔除（`account`、`tagUid`、`vtodo` 等） |
 
 ## 八、依赖
 

@@ -466,7 +466,7 @@ File %1$s contained %2$s.\n\n
   <string name="git_sync_reset_confirm">This will delete the local Git repository. Next sync will re-clone from remote. Continue?</string>
   <string name="git_sync_step_cloning">Cloning repository…</string>
   <string name="git_sync_step_pulling">Pulling remote changes…</string>
-  <string name="git_sync_step_exporting">Exporting tasks…</string>
+  <string name="git_sync_step_exporting">Updating task files…</string>
   <string name="git_sync_step_committing">Committing changes…</string>
   <string name="git_sync_step_pushing">Pushing to remote…</string>
   <string name="git_sync_logs">Sync Logs</string>

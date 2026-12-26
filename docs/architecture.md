@@ -33,6 +33,12 @@ source set：
 - 网络：OkHttp（仅用于地理编码等本地辅助功能，Ktor 已移除）
 - 同步：JGit（唯一同步方式；CalDAV、Google Tasks、Etebase、Microsoft To Do、OpenTasks 同步与账号体系均已物理删除，仅保留底层 Room 表结构以兼容本地数据）
 
+## Git 同步架构（增量工作区镜像，2026-12-26 落地）
+
+- **日常增删改只写文件、不触发网络同步**：UI 直接写 Room DB；`GitWorkingTreeMirror` 监听 Room `InvalidationTracker`（防抖 1.5s），用 `GitMirrorDao` 的轻量签名只重写变化任务的 `tasks/<uuid>.json` 等文件（`writeIfChanged` + 私有账本防误删），不做 commit/pull/push。
+- **触发同步时才走完整 Git 闭环**（下拉刷新/立即同步 → `GitSyncWorker` → `GitSyncManager.syncToGit`）：全程持不可重入的 `GitRepoLock` 并暂停镜像 → 镜像对齐 DB → **先把本地工作区改动 commit** → `fetch` + 3-way `merge`（`RESOLVE`）→ 冲突则存 `GitConflictStore` 走按文件手动处理；干净合并则按 `preMergeHead..postHead` 的 tree diff 用 `GitTaskImporter` **把变更回写 Room DB**（原地 upsert、保留本机 `_id` 和远端 `modificationDate`、墓碑软删、父子二次回填）并广播刷新界面 → 再 `flushUnderLock` 对齐 → commit → 校验祖先后 push 并逐 ref 检查状态。
+- **跨设备收敛红线**：Git 任务 JSON 不导出 `caldavTasks`/`vtodo`/`tagUid`（标签只按 `name`），墓碑只写 `task`+`listUuid`；清单剔除 `account`/`ctag`/`url`/`lastSync`；标签文件名用规范化名称的 SHA-256。详见 [`git-sync-design.md`](git-sync-design.md)。
+
 ## debug 变体的包名契约（fork 定制，容易踩）
 
 debug 包名是 `com.pisces312.todogit.debug`（`applicationIdSuffix = ".debug"`），可与正式版共存。以下两处
@@ -76,7 +82,7 @@ debug 包名是 `com.pisces312.todogit.debug`（`applicationIdSuffix = ".debug"`
 
 | 定制 | 位置 |
 |---|---|
-| Git 同步（JGit + mwiede jsch，含日志收集） | `app/`；设计见 [`git-sync-design.md`](git-sync-design.md) |
+| Git 同步（JGit + mwiede jsch，增量工作区镜像 + 手动冲突处理 + 日志收集/进度条） | `app/.../backup/`；设计见 [`git-sync-design.md`](git-sync-design.md) |
 | 设置导出 / 导入 | `app/`；设计见 [`settings-export-import-design.md`](settings-export-import-design.md) |
 | 标题原地编辑 + 行尾详情箭头 | `app/`；设计见 [`inline-task-title-editing-design.md`](inline-task-title-editing-design.md)、[`subtask-title-cursor-at-tap-design.md`](subtask-title-cursor-at-tap-design.md) |
 | 子任务标题原地编辑 | `app/`；设计见 [`inline-subtask-title-editing-design.md`](inline-subtask-title-editing-design.md) |

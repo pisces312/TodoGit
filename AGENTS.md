@@ -47,6 +47,17 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
 7. 改 `AndroidManifest.xml` 删除 provider 节点时只能逐个精确删目标 `<provider>`，**严禁按连续
    `<provider>` 段批量删**：`InitializationProvider`（含禁 `WorkManagerInitializer` 自启的 meta-data）、
    `FileProvider`、三个任务 ContentProvider 紧挨着 OpenTasks provider，误删会导致 lint 失败或功能失效。
+8. **Git 同步工作区与格式纪律**（详见 [`docs/git-sync-design.md`](docs/git-sync-design.md) 和
+   `D:\workspace\design\TodoGit\git-sync-v2-plan.md` 第 7 节）：
+   - 本地增删改只通过 `GitWorkingTreeMirror` 增量写工作区文件，**禁止自动触发 Git commit/pull/push**；
+     只有用户显式触发同步（`GitSyncWorker`）才走「先 commit 本地 → merge → 按 tree diff 回写 DB → push」。
+   - 常规同步**禁止**调 `GitJsonExporter.exportTo`（它会清空重建目录）或 `reset --hard` 冲掉未提交工作区；
+     工作区删除只限镜像账本记录过且已从 DB 物理删除的 UUID 文件。
+   - `GitRepoLock` 不可重入：`syncToGit`/`resolveConflicts`/`flushNow` 包装锁内只能调对应 `*Locked`/`*UnderLock` 方法。
+   - Git JSON 必须跨设备字节收敛：任务不导出 `caldavTasks`/`vtodo`/`tagUid`（标签只写 `name`），墓碑只写
+     `task`+`listUuid`；导入 DB 必须用 `taskDao.update(..., updateTimestamp = false)` 保留远端 `modified`。
+   - Kotlin 块注释支持嵌套：KDoc/注释里**严禁出现 `/*` 相邻字符**（例如 `` `meta/*.json` `` 的 `/*` 会开启内层注释
+     把后半文件吞掉，报 `Missing '}'` 和 EOF `Unclosed comment`）。
 
 ## 索引
 
@@ -59,7 +70,7 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
 | **TodoGit 独立化方案（改名/改包名/脱钩）** | `D:\workspace\design\TodoGit\todogit-independent-plan.md`（仓库外，已执行 2026-11-21） |
 | 合并上游（历史归档，不再适用） | [`docs/upstream-merge-conventions.md`](docs/upstream-merge-conventions.md) |
 | 最近一次合并记录（历史） | [`docs/upstream-sync-2026-11-11.md`](docs/upstream-sync-2026-11-11.md) |
-| Git 同步设计 | [`docs/git-sync-design.md`](docs/git-sync-design.md) |
+| Git 同步设计（含增量镜像与防乒乓规范） | [`docs/git-sync-design.md`](docs/git-sync-design.md) |
 | **Git 同步 v2 方案（下拉刷新接线/一任务一文件/冲突处理/历史压缩）** | `D:\workspace\design\TodoGit\git-sync-v2-plan.md`（仓库外，2026-12-26） |
 | 设置导入导出设计 | [`docs/settings-export-import-design.md`](docs/settings-export-import-design.md) |
 | 标题原地编辑 / 子任务标题原地编辑 | [`docs/inline-task-title-editing-design.md`](docs/inline-task-title-editing-design.md) |

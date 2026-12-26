@@ -22,6 +22,10 @@ class TaskBackup(
     val comments: List<UserActivity>? = null,
     val attachments: List<Attachment>? = null,
     val caldavTasks: List<CaldavTask>? = null,
+    /** Stable uuid of the owning list (cross-device); used by Git sync to link tasks to lists. */
+    val listUuid: String? = null,
+    /** Stable uuid of the parent task (cross-device); Task.parent itself is a local row id and transient. */
+    val parentUuid: String? = null,
     val vtodo: String? = null,
     val google: List<GoogleTask>? = null,
     val locations: List<LegacyLocation>? = null,

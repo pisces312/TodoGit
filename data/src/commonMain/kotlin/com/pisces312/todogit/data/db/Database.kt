@@ -93,6 +93,7 @@ abstract class Database : RoomDatabase() {
     abstract fun googleTaskDao(): GoogleTaskDao
     abstract fun filterDao(): FilterDao
     abstract fun taskDao(): TaskDao
+    abstract fun gitMirrorDao(): com.pisces312.todogit.data.dao.GitMirrorDao
     abstract fun dirtyDao(): DirtyDao
     abstract fun caldavDao(): CaldavDao
     abstract fun deletionDao(): DeletionDao
