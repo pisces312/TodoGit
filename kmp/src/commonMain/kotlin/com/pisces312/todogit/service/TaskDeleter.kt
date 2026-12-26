@@ -63,10 +63,7 @@ class TaskDeleter(
 
     suspend fun delete(list: CaldavCalendar) {
         vtodoCache.delete(list)
-        deletionDao.delete(
-            caldavCalendar = list,
-            cleanup = { taskCleanup.cleanup(it) }
-        )
+        deletionDao.delete(list)
         tasksPreferences.delete(list.filterPreferencesKey())
         refreshBroadcaster.broadcastRefresh()
     }

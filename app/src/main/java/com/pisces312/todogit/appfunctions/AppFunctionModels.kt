@@ -138,12 +138,12 @@ data class AppTaskUpdate(
     val detachedTaskIds: LongArray,
 )
 
-/** The result of deleting something, and what went with it. */
+/** The result of deleting a row and its effect on related rows. */
 @AppFunctionSerializable(isDescribedByKDoc = true)
 data class AppDeletion(
     /** True when the row existed and was deleted, false when nothing matched the identifier. */
     val deleted: Boolean,
-    /** How many other rows went with it. What those are depends on what was deleted. */
+    /** How many related rows were affected. For a list deletion, counts tasks moved out of the list. */
     val alsoAffected: Int,
 )
 

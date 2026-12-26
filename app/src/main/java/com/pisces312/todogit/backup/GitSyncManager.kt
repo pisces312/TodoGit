@@ -489,7 +489,8 @@ class GitSyncManager @Inject constructor(
             reportConflicts()
         }
         is GitMergeImportResult.Applied -> {
-            gitWorkingTreeMirror.invalidateTasks(result.keptLocalTaskUuids)
+            // The merged file can name a missing list even when the imported task matches Room's old stamp.
+            gitWorkingTreeMirror.invalidateTasks(result.importedTaskUuids + result.keptLocalTaskUuids)
             conflictStore.clear()
             refreshBroadcaster.broadcastRefresh()
             tag().i("Applied ${result.taskChanges} task changes, kept ${result.keptLocalTaskUuids.size} local versions")

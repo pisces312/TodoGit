@@ -25,15 +25,16 @@ class SharedWritesTest : ApiTestCase() {
     }
 
     @Test
-    fun deletingAListTakesItsTasksAndSparesEveryOther() = runBlockingTest {
+    fun deletingAListMovesItsTasksToMyTasksAndSparesEveryOtherList() = runBlockingTest {
         val other = newList("Elsewhere")
-        val doomedTask = newTask("doomed")
+        val movedTask = newTask("moved")
         val keptTask = insert(Tasks.PATH, Tasks.TITLE to "kept", Tasks.LIST_ID to other)
 
         assertEquals(1, delete(Lists.PATH, listId))
 
-        assertNull(task(doomedTask))
-        assertEquals("kept", task(keptTask)!!.title)
+        assertEquals("moved", task(movedTask)!!.title)
+        assertNull(task(movedTask)!!.listId)
+        assertEquals(other, task(keptTask)!!.listId)
     }
 
     @Test
@@ -144,7 +145,8 @@ class SharedWritesTest : ApiTestCase() {
         assertEquals(Deletion(1, 1), engine.deleteTask(writer, parent))
         assertEquals(Deletion(1, 1), engine.deleteTag(writer, tag))
         assertEquals(Deletion(1, 1), engine.deletePlace(writer, place))
-        assertEquals("a completed task still goes", Deletion(1, 2), engine.deleteList(writer, list))
+        assertEquals(Deletion(1, 2), engine.deleteList(writer, list))
+        assertNull(task(done)!!.listId)
     }
 
     @Test

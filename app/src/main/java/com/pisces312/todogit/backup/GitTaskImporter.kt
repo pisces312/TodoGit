@@ -75,7 +75,7 @@ class GitTaskImporter @Inject constructor(
             tag().e(e, "Failed to parse task file")
             return@withContext false
         }
-        applyTaskBackup(backup, expectedUuid, skipIfLocalNewer)
+        applyTaskBackup(backup, expectedUuid, skipIfLocalNewer, keepUnresolvedList = true)
     }
 
     internal fun decodeTaskFile(content: String): TaskBackup =
@@ -86,6 +86,7 @@ class GitTaskImporter @Inject constructor(
         expectedUuid: String?,
         skipIfLocalNewer: Boolean,
         standaloneTagUuids: Set<String> = emptySet(),
+        keepUnresolvedList: Boolean = false,
     ): Boolean =
         database.useWriterConnection { transactor ->
             transactor.immediateTransaction {
@@ -143,10 +144,11 @@ class GitTaskImporter @Inject constructor(
                     taskId = taskDao.insert(toSave)
                 }
 
-                // Maintain task <-> list link in caldav_tasks (exact listUuid round-trip)
                 val rawListUuid = backup.listUuid?.takeIf { it.isNotBlank() }
                     ?: backup.caldavTasks?.firstOrNull { !it.isDeleted() }?.calendar?.takeIf { it.isNotBlank() }
-                applyListLink(taskId, rawListUuid, backup.caldavTasks)
+                // An offline task can arrive after its list has already been deleted.
+                val listUuid = rawListUuid?.takeIf { keepUnresolvedList || caldavDao.getCalendarByUuid(it) != null }
+                applyListLink(taskId, listUuid, backup.caldavTasks)
 
                 // Full tag definitions embedded in the task file are applied first so tag name/color/icon
                 // are complete even if tags/<uuid>.json was not imported separately.
@@ -479,7 +481,7 @@ class GitTaskImporter @Inject constructor(
         }
     }
 
-    /** Delete a list when its file was removed on remote (also cleans up its tasks via TaskDeleter). */
+    /** Delete a list removed on remote and clear the remaining links to it. */
     suspend fun deleteListByUuid(uuid: String) = withContext(Dispatchers.IO) {
         caldavDao.getCalendarByUuid(uuid)?.let {
             tag().i("Deleting local list $uuid (${it.name})")

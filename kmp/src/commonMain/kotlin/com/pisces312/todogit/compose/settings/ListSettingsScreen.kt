@@ -70,9 +70,9 @@ import todogit.kmp.generated.resources.back
 import todogit.kmp.generated.resources.cancel
 import todogit.kmp.generated.resources.color
 import todogit.kmp.generated.resources.delete
+import todogit.kmp.generated.resources.delete_list_move_tasks_warning
 import todogit.kmp.generated.resources.delete_list_warning
 import todogit.kmp.generated.resources.delete_tag_confirmation
-import todogit.kmp.generated.resources.delete_tasks_warning
 import todogit.kmp.generated.resources.discard
 import todogit.kmp.generated.resources.discard_changes
 import todogit.kmp.generated.resources.icon
@@ -518,7 +518,7 @@ fun ListSettingsScreen(
                 Text(
                     text = if (state.taskCount > 0) {
                         stringResource(
-                            Res.string.delete_tasks_warning,
+                            Res.string.delete_list_move_tasks_warning,
                             pluralStringResource(
                                 Res.plurals.task_count,
                                 state.taskCount,

@@ -76,14 +76,13 @@ WHERE recurring = 1
     @Delete
     internal abstract suspend fun deleteCaldavCalendar(caldavCalendar: CaldavCalendar)
 
+    @Query("DELETE FROM caldav_tasks WHERE cd_calendar = :calendar")
+    internal abstract suspend fun deleteListLinks(calendar: String)
+
     @Transaction
-    open suspend fun delete(
-        caldavCalendar: CaldavCalendar,
-        cleanup: suspend (List<Long>) -> Unit,
-    ) {
+    open suspend fun delete(caldavCalendar: CaldavCalendar) {
         Logger.d("DeletionDao") { "deleting $caldavCalendar" }
-        val tasks = getActiveCaldavTasks(caldavCalendar.uuid!!)
-        delete(tasks, cleanup)
+        deleteListLinks(caldavCalendar.uuid!!)
         deleteCaldavCalendar(caldavCalendar)
     }
 
@@ -110,7 +109,10 @@ WHERE recurring = 1
     ): List<CaldavCalendar> {
         Logger.d("DeletionDao") { "deleting $caldavAccount" }
         val calendars = getCalendars(caldavAccount.uuid!!)
-        calendars.forEach { delete(it, cleanup) }
+        for (calendar in calendars) {
+            delete(getActiveCaldavTasks(calendar.uuid!!), cleanup)
+            deleteCaldavCalendar(calendar)
+        }
         deleteCaldavAccount(caldavAccount)
         return calendars
     }

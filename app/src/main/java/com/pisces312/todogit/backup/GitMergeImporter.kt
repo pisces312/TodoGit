@@ -20,7 +20,11 @@ import org.eclipse.jgit.treewalk.filter.TreeFilter
 import javax.inject.Inject
 
 internal sealed interface GitMergeImportResult {
-    data class Applied(val taskChanges: Int, val keptLocalTaskUuids: List<String>) : GitMergeImportResult
+    data class Applied(
+        val taskChanges: Int,
+        val keptLocalTaskUuids: List<String>,
+        val importedTaskUuids: List<String>,
+    ) : GitMergeImportResult
     data class Conflicts(val conflicts: List<GitConflict>) : GitMergeImportResult
 }
 
@@ -139,14 +143,19 @@ class GitMergeImporter @Inject constructor(
                     importer.deleteTagByUuid(fileKey(path))
                 }
 
-                val appliedTasks = applyTasks(repo, mergedTree, upsertsToApply, skipIfLocalNewer = { it !in changed })
+                val importedTaskUuids = applyTasks(repo, mergedTree, upsertsToApply, skipIfLocalNewer = { it !in changed })
                 val deletedTasks = deletionsToApply.filter(::isTaskPath)
                 for (path in deletedTasks) importer.deleteTaskByUuid(fileKey(path))
+                // Detach only the links still pointing to deleted lists after task moves and deletions.
                 val deletedLists = deletionsToApply.filter { isEntityPath(it, GitJsonExporter.LISTS_DIR) }
                 for (path in deletedLists) importer.deleteListByUuid(fileKey(path))
 
                 checkpoints.put(GitSyncCheckpoint(branch = checkpoint.branch, appliedCommit = head?.name))
-                GitMergeImportResult.Applied(appliedTasks + deletedTasks.size, keepLocal.map(::fileKey))
+                GitMergeImportResult.Applied(
+                    taskChanges = importedTaskUuids.size + deletedTasks.size,
+                    keptLocalTaskUuids = keepLocal.map(::fileKey),
+                    importedTaskUuids = importedTaskUuids,
+                )
             }
         }
     }
@@ -196,8 +205,8 @@ class GitMergeImporter @Inject constructor(
         upserts: Collection<String>,
         skipIfLocalNewer: (String) -> Boolean,
         standaloneTagUuids: Set<String> = emptySet(),
-    ): Int {
-        var applied = 0
+    ): List<String> {
+        val applied = mutableListOf<String>()
         val parentLinks = mutableListOf<Pair<String, String>>()
         for (path in upserts.filter { isEntityPath(it, GitJsonExporter.TASKS_DIR) }) {
             val backup = try {
@@ -207,7 +216,7 @@ class GitMergeImporter @Inject constructor(
             }
             val uuid = fileKey(path)
             if (importer.applyTaskBackup(backup, uuid, skipIfLocalNewer(path), standaloneTagUuids)) {
-                applied++
+                applied += uuid
                 backup.parentUuid?.takeIf { backup.task.deletionDate <= 0L }?.let { parent ->
                     parentLinks += uuid to parent
                 }

@@ -7,7 +7,10 @@ import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.pisces312.todogit.data.db.Database
+import com.pisces312.todogit.data.entity.CaldavCalendar
+import com.pisces312.todogit.data.entity.CaldavTask
 import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.getOrCreateLocalAccount
 import com.pisces312.todogit.preferences.Preferences
 import com.pisces312.todogit.service.TaskDeleter
 import kotlinx.coroutines.runBlocking
@@ -35,6 +38,112 @@ class GitSyncManagerIntegrationTest {
 
     @After
     fun closeDatabases() = devices.forEach { it.database.close() }
+
+    @Test
+    fun `deleting a synced list keeps its tasks and offline additions in the inbox`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insertList("old")
+        a.insert("existing", "Already synced", list = "old")
+        a.insert("tombstone", "To be marked deleted", list = "old")
+        a.insert("removed", "To be removed", list = "old")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+
+        val offline = b.insert("offline", "Created offline", list = "old", notes = "Keep the notes")
+        val existing = a.task("existing")
+        a.markDeleted("tombstone")
+        a.delete("removed")
+        a.deleteList("old")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+        a.syncSuccessfully()
+
+        for (device in listOf(a, b)) {
+            assertNull(device.database.caldavDao().getCalendarByUuid("old"))
+            assertEquals(offline.copy(id = 0L), device.task("offline")?.copy(id = 0L))
+            assertEquals(existing?.copy(id = 0L), device.task("existing")?.copy(id = 0L))
+            assertNull(device.listUuid("offline"))
+            assertNull(device.listUuid("existing"))
+            assertTrue(device.task("tombstone")?.isDeleted == true)
+            assertNull(device.task("removed"))
+        }
+        assertNoNewCommit(origin, a, b)
+    }
+
+    @Test
+    fun `a task arriving after local list deletion goes to the inbox`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insertList("old")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+
+        a.deleteList("old")
+        b.insert("late", "Saved before B learned of the deletion", list = "old")
+        b.syncSuccessfully()
+        a.syncSuccessfully()
+        assertEquals("Saved before B learned of the deletion", a.title("late"))
+        assertNull(a.listUuid("late"))
+        b.syncSuccessfully()
+        assertEquals(a.title("late"), b.title("late"))
+        assertNull(b.listUuid("late"))
+        assertNoNewCommit(origin, a, b)
+    }
+
+    @Test
+    fun `a task moved to another list in the merge keeps its destination`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insertList("old")
+        a.insertList("destination")
+        a.insert("moved", "Keep my destination", list = "old")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+
+        b.move("moved", "destination")
+        b.deleteList("old")
+        b.syncSuccessfully()
+        a.syncSuccessfully()
+
+        assertNull(a.database.caldavDao().getCalendarByUuid("old"))
+        assertEquals("destination", a.listUuid("moved"))
+        assertNoNewCommit(origin, a, b)
+    }
+
+    @Test
+    fun `a stale list reference is removed from Git even when the inbox task is unchanged`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insertList("old")
+        a.insert("existing", "Same task", list = "old")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+        a.deleteList("old")
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+        val cleanHead = head(origin)
+        val taskFile = "tasks/existing.json"
+        val inboxJson = File(a.manager.repoDirectory, taskFile).readText()
+
+        // Simulate an older client writing a dangling link without changing the task itself.
+        val task = checkNotNull(b.task("existing"))
+        b.database.caldavDao().insert(CaldavTask(task = task.id, calendar = "old"))
+        b.syncSuccessfully()
+        assertNotEquals(cleanHead, head(origin))
+        a.syncSuccessfully()
+        b.syncSuccessfully()
+
+        for (device in listOf(a, b)) {
+            assertNull(device.listUuid("existing"))
+            assertEquals(inboxJson, File(device.manager.repoDirectory, taskFile).readText())
+        }
+        assertNoNewCommit(origin, a, b)
+    }
 
     @Test
     fun `first sync keeps a restored older task and the remote version until the user chooses`() = runTest {
@@ -360,8 +469,24 @@ class GitSyncManagerIntegrationTest {
             manager = createManager()
         }
 
-        suspend fun insert(uuid: String, title: String) {
-            database.taskDao().createNew(Task(title = title, remoteId = uuid))
+        suspend fun insert(uuid: String, title: String, list: String? = null, notes: String? = null): Task {
+            val id = database.taskDao().createNew(Task(title = title, remoteId = uuid, notes = notes))
+            if (list != null) database.caldavDao().insert(CaldavTask(task = id, calendar = list))
+            return checkNotNull(task(uuid))
+        }
+
+        suspend fun insertList(uuid: String) {
+            val account = database.caldavDao().getOrCreateLocalAccount()
+            database.caldavDao().insert(CaldavCalendar(uuid = uuid, name = uuid, account = account.uuid))
+        }
+
+        suspend fun deleteList(uuid: String) {
+            taskDeleter.delete(checkNotNull(database.caldavDao().getCalendarByUuid(uuid)))
+        }
+
+        suspend fun move(uuid: String, list: String) {
+            val link = checkNotNull(database.caldavDao().getTask(checkNotNull(task(uuid)).id))
+            database.caldavDao().update(link.copy(calendar = list))
         }
 
         suspend fun restoreFrom(device: Device, uuid: String) {
@@ -377,7 +502,16 @@ class GitSyncManagerIntegrationTest {
             beforeFetch = edit
         }
 
-        suspend fun title(uuid: String): String? = database.taskDao().fetch(uuid)?.title
+        suspend fun task(uuid: String): Task? = database.taskDao().fetch(uuid)
+
+        suspend fun title(uuid: String): String? = task(uuid)?.title
+
+        suspend fun listUuid(uuid: String): String? =
+            database.caldavDao().getTask(checkNotNull(task(uuid)).id)?.calendar
+
+        suspend fun markDeleted(uuid: String) {
+            taskDeleter.markDeleted(checkNotNull(task(uuid)))
+        }
 
         suspend fun delete(uuid: String) {
             val task = checkNotNull(database.taskDao().fetch(uuid))
@@ -397,6 +531,17 @@ class GitSyncManagerIntegrationTest {
             .addCallback(Database.CALLBACK)
             .setDriver(AndroidSQLiteDriver())
             .build()
+
+        private val taskDeleter: TaskDeleter
+            get() = TaskDeleter(
+                deletionDao = database.deletionDao(),
+                taskDao = database.taskDao(),
+                caldavDao = database.caldavDao(),
+                refreshBroadcaster = mock(),
+                vtodoCache = mock(),
+                tasksPreferences = mock(),
+                taskCleanup = mock(),
+            )
 
         private fun createManager(): GitSyncManager {
             val exporter = GitJsonExporter(
@@ -420,15 +565,7 @@ class GitSyncManagerIntegrationTest {
                 tagDataDao = database.tagDataDao(),
                 userActivityDao = database.userActivityDao(),
                 taskAttachmentDao = database.taskAttachmentDao(),
-                taskDeleter = TaskDeleter(
-                    deletionDao = database.deletionDao(),
-                    taskDao = database.taskDao(),
-                    caldavDao = database.caldavDao(),
-                    refreshBroadcaster = mock(),
-                    vtodoCache = mock(),
-                    tasksPreferences = mock(),
-                    taskCleanup = mock(),
-                ),
+                taskDeleter = taskDeleter,
             )
             val lock = GitRepoLock()
             conflicts = GitConflictStore(context)

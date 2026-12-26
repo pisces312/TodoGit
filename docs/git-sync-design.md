@@ -49,6 +49,8 @@ finally: setPaused(false)（若有 pendingFlush 自动补刷）
 
 常规同步用合并前提交里的任务 JSON 作为该 UUID 的修订快照，Room 检查点保存该提交。回写事务先比较当前 Room、快照和合并结果。本地与快照、合并结果都不同时，暂停整批回写并显示「保留本地」和「使用合并版本」。重试沿用原始快照，应用选择前再次比较。选择保留本地时，镜像会重新写出该任务，即使任务的修改时间没有变化。
 
+删除清单时只移除该清单的关联行，存活任务仍可在「我的任务」中查看。Git 回写先应用任务变更，再移除仍指向已删清单的关联。导入存活任务时，若 `listUuid` 指向的清单已不存在，按无清单导入，增量镜像会将该任务文件中的失效引用移除。
+
 ### 3. 底部同步进度条展示与退出（`TaskListFragment`）
 - 运行中：收起显示当前主要步骤，点标题展开完整同步日志（可复制/分享）；点 `×` 仅隐藏本轮运行中的面板，下一轮新同步自动复位显示。
 - **同步成功且收起**：3 秒后自动消失；若用户已展开查看日志则不自动收起消失，点「确定」或 `×` 关闭。
@@ -187,12 +189,12 @@ Git 同步设置 → 同步操作区 →「重建工作区并同步」（`GitSyn
 `GitJsonExporter` 的输出必须满足“**序列化 → 导入另一台设备 DB → 再序列化 = 字节完全一致**”，否则不同步每次 pull 都会把本地再编码差异当改动反复 commit，造成双端乒乓覆盖。为此：
 
 - **任务 UUID 创建时分配、终身不变并写入对方 DB**：`Task.remoteId` 默认 `UUIDHelper.newUUID()`，`TaskCreator`/`createBlankTask`/`TaskDuplicator` 创建时即分配，`TaskDao.createNew` 兜底非空非 `"0"`（`NO_UUID`）；**`TaskDao.update` 与批量 `TaskDao.updateInternal(List)` 会把已存在有效 `remoteId` 强制钉住为 DB 中的现值**，即使调用方误传新 UUID/`"0"` 也不会改变已有任务的 UUID，仅当 DB 现值本身为空/`"0"` 时才自愈分配。镜像器 flush 也会自愈历史空 `remoteId` 行。导入时以文件名 `tasks/<uuid>.json` 的 UUID 或 `task.remoteId` 为准**显式写入 `tasks.remoteId`**（绝不写 `"0"`），只按 `taskDao.fetch(uuid)` 匹配已有任务——**不同 UUID 一律作为新任务插入（即使标题相同也绝不按 title/名称关联或合并）**。清单 UUID（`lists/<uuid>.json` → `caldav_lists.uuid`）同理原样保留（仅 `account` 映射为本机 `TYPE_LOCAL` 账户）。
-- **单任务 JSON 自包含（含全部任务数据字段）**：`gitJson` 开启 `encodeDefaults = true` + `explicitNulls = true`，因此 `task` 对象**显式包含全部 22 个可序列化 `Task` 字段**（`title`、`priority`、`dueDate`、`hideUntil`、`creationDate`、`modificationDate`、`completionDate`、`deletionDate`、`notes`、`estimatedSeconds`、`elapsedSeconds`、`timerStart`、`ringFlags`、`reminderLast`、`reminderDismissed`、`recurrence`、`repeatFrom`、`calendarURI`、`remoteId`、`isCollapsed`、`order`、`readOnly`；本机 `_id` 与 `parent` 行 id 为 `@Transient`，分别由文件名/`remoteId` 和 `parentUuid` 表达）。正常任务顶层键固定为：`task`、`listUuid`（非空时）、`parentUuid`（非空时）、`alarms`、`geofences`、`places`（geofence 引用的完整 `Place` 定义）、`tags`（`{name, tagUid}`）、`tagDefinitions`（完整 `TagData`）、`comments`、`attachments`（链接 `attachmentUid`）、`attachmentFiles`（完整 `TaskAttachment`：`remoteId`/`name`/`uri`）。因此**单独拿这一个 JSON 文件到另一台设备导入，无需先导入 tags/places 文件就能完整还原任务及其子数据**（`listUuid` 无 FK 约束也直接写入 `cd_calendar`）。
-- **精确无损导入恒等式 `export(import(x)) == x`**（防乒乓的根本保证）：
+- **单任务 JSON 自包含（含全部任务数据字段）**：`gitJson` 开启 `encodeDefaults = true` + `explicitNulls = true`，因此 `task` 对象**显式包含全部 22 个可序列化 `Task` 字段**（`title`、`priority`、`dueDate`、`hideUntil`、`creationDate`、`modificationDate`、`completionDate`、`deletionDate`、`notes`、`estimatedSeconds`、`elapsedSeconds`、`timerStart`、`ringFlags`、`reminderLast`、`reminderDismissed`、`recurrence`、`repeatFrom`、`calendarURI`、`remoteId`、`isCollapsed`、`order`、`readOnly`；本机 `_id` 与 `parent` 行 id 为 `@Transient`，分别由文件名/`remoteId` 和 `parentUuid` 表达）。正常任务顶层键固定为：`task`、`listUuid`（非空时）、`parentUuid`（非空时）、`alarms`、`geofences`、`places`（geofence 引用的完整 `Place` 定义）、`tags`（`{name, tagUid}`）、`tagDefinitions`（完整 `TagData`）、`comments`、`attachments`（链接 `attachmentUid`）、`attachmentFiles`（完整 `TaskAttachment`：`remoteId`/`name`/`uri`）。因此**单独拿这一个 JSON 文件到另一台设备导入，无需先导入 tags/places 文件就能完整还原任务及其子数据**。清单归属通过 `listUuid` 引用已存在的清单定义。
+- **有效引用的无损导入恒等式 `export(import(x)) == x`**（防乒乓的根本保证）：
   - 更新已有任务 `taskDao.update(..., updateTimestamp = false)`；新任务 `id = NO_ID` 直接 `taskDao.insert`（绕过 `createNew` 把 `creationDate == 0` 改成当前时间的行为）；
   - 评论直接 `userActivityDao.insert` 保留 `created` 原值（绕过 `UserActivityDao.createNew` 把 `created == 0L` 改成当前时间）；
   - `parentUuid` 为 null 时 `parent` 置 `0`（不保留旧 `existing.parent`）；同批父任务后导入由 `applyParentLinks` 二次回填；
-  - `listUuid` 为 null 时清除该任务 `caldav_tasks` 关联（不强行挂到默认本地清单导致重导出多出 `listUuid`）；非 null 直接写该 `listUuid`；
+  - 存活任务的 `listUuid` 为 null 或清单不存在时，清除该任务的 `caldav_tasks` 关联；清单存在时保留该 `listUuid`；
   - 附件先 upsert `attachmentFiles` 到 `attachment_file`（按 `file_uuid` 查旧行原地 `update`，避免 `REPLACE` 触发 FK 级联删链接），再重建 `attachment` 链接；
   - 标签先 upsert `tagDefinitions`，cross-ref `tags.name` 取 `tagdata.name` 保证重导出一致。
 - **标签也按 UUID 关联（绝不按名字关联）**：`tags` 数组元素为 `{name, tagUid}`，其中 `tagUid` = `TagData.remoteId`（跨设备稳定 UUID，`tags.tag_uid` 与 `tagdata.remoteId` 存的都是它）；从 `tagDataDao.getTagDataForTask` 取值保证 `name` 为最新规范名称并按 `tagUid` 排序。导入时：

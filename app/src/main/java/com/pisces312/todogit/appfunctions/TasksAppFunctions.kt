@@ -329,15 +329,10 @@ abstract class TasksAppFunctions : AppFunctionService() {
     }
 
     /**
-     * DESTRUCTIVE. Permanently delete a task list AND EVERY TASK ON IT.
-     *
-     * This is the most damaging function here - it destroys far more than "deleteTask". There is
-     * no undo, and on a synced account the deletion is pushed to the server, so the list also
-     * disappears from the user's other devices. "listTasks" with listIds and limit 0 counts the
-     * tasks that will go without fetching them.
+     * Permanently delete a task list and move its tasks to My Tasks.
      *
      * @param listId Identifier of the list to delete.
-     * @return Whether the list was deleted, with alsoAffected counting the tasks deleted with it.
+     * @return Whether the list was deleted, with alsoAffected counting the tasks moved out of it.
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun deleteList(listId: Long): AppDeletion = io {
