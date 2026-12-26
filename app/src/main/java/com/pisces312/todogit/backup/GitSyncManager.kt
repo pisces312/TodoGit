@@ -188,14 +188,14 @@ class GitSyncManager @Inject constructor(
             if (!hadRepo) {
                 stepBegin(GitSyncStep.CLONING)
                 check(gitMergeImporter.checkpoints.pending() == null) { "Git workspace is missing with an import pending" }
+                gitMergeImporter.checkpoints.clear()
+                conflictStore.clear()
+                gitWorkingTreeMirror.clearCaches()
                 val initResult = cloneRepo(repoUrl, branchName)
                 if (initResult is GitSyncResult.Error) {
                     stepFail(initResult.message)
                     return@withContext initResult
                 }
-                gitMergeImporter.checkpoints.clear()
-                conflictStore.clear()
-                gitWorkingTreeMirror.clearCaches()
                 stepSuccess("cloned")
             }
             val (pushedNewCommits, taskCount) = Git.open(repoDir).use { git ->
@@ -217,18 +217,20 @@ class GitSyncManager @Inject constructor(
                     gitWorkingTreeMirror.rebuildWorkspaceUnderLock(repoDir)
                     commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
                 } else {
-                    // Align working tree files with current DB edits before committing (never touches remote-only files)
-                    gitWorkingTreeMirror.flushUnderLock()
-
-                    if (git.repository.fullBranch != targetRef) {
-                        // Commit dirty working tree on current branch first so branch checkout cannot conflict
-                        commitWorkingTreeIfNeeded(git, authorName, authorEmail, "sync: local changes before branch switch")
+                    val currentRef = git.repository.fullBranch
+                    if (currentRef != targetRef) {
+                        if (gitMergeImporter.checkpoints.get(currentRef)?.appliedCommit != null) {
+                            gitWorkingTreeMirror.flushUnderLock()
+                            commitWorkingTreeIfNeeded(git, authorName, authorEmail, "sync: local changes before branch switch")
+                        }
                         checkoutBranch(git)
-                        gitWorkingTreeMirror.flushUnderLock()
-                        commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
-                    } else {
-                        commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
+                        gitWorkingTreeMirror.clearCaches()
                     }
+                    if (gitMergeImporter.checkpoints.get(targetRef)?.appliedCommit == null) {
+                        reconcileInitial(git)?.let { return@withContext it }
+                    }
+                    gitWorkingTreeMirror.flushUnderLock()
+                    commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
                 }
 
                 val preMergeHead = git.repository.resolve(Constants.HEAD)?.name
@@ -426,6 +428,14 @@ class GitSyncManager @Inject constructor(
     private suspend fun resumePendingImport(git: Git, rebuildWorkspace: Boolean): GitSyncResult.Conflicts? {
         val repo = git.repository
         val head = repo.resolve(Constants.HEAD)?.name
+        conflictStore.initialBranch?.let { branch ->
+            if (!rebuildWorkspace && branch == repo.fullBranch && head == conflictStore.preMergeHead &&
+                gitMergeImporter.checkpoints.get(branch)?.appliedCommit != head
+            ) {
+                return reportConflicts()
+            }
+            conflictStore.clear()
+        }
         var checkpoint = gitMergeImporter.checkpoints.pending()
         check(checkpoint == null || checkpoint.branch == repo.fullBranch) {
             "Pending Git import belongs to ${checkpoint?.branch}"
@@ -469,6 +479,23 @@ class GitSyncManager @Inject constructor(
         conflictStore.clear()
         refreshBroadcaster.broadcastRefresh()
         return summary
+    }
+
+    private suspend fun reconcileInitial(
+        git: Git,
+        expected: List<GitConflict> = emptyList(),
+        resolutions: Map<String, GitResolution> = emptyMap(),
+    ): GitSyncResult.Conflicts? {
+        val repo = git.repository
+        val head = repo.resolve(Constants.HEAD) ?: return null
+        val conflicts = gitMergeImporter.reconcileInitial(repo, expected, resolutions)
+        if (conflicts.isNotEmpty()) {
+            conflictStore.save(head.name, conflicts, initialBranch = repo.fullBranch)
+            return reportConflicts()
+        }
+        if (conflictStore.initialBranch != null) conflictStore.clear()
+        refreshBroadcaster.broadcastRefresh()
+        return null
     }
 
     private fun reportConflicts(): GitSyncResult.Conflicts {
@@ -695,7 +722,16 @@ class GitSyncManager @Inject constructor(
         }
         try {
             Git.open(repoDir).use { git ->
-                if (hasMergeHead(git)) {
+                val initialBranch = conflictStore.initialBranch
+                if (initialBranch != null) {
+                    val head = git.repository.resolve(Constants.HEAD)?.name
+                    check(git.repository.fullBranch == initialBranch && head == conflictStore.preMergeHead) {
+                        "First-sync conflict no longer matches the checked-out commit"
+                    }
+                    if (gitMergeImporter.checkpoints.get(initialBranch)?.appliedCommit != head) {
+                        reconcileInitial(git, conflicts, resolutions)?.let { return@withContext it }
+                    }
+                } else if (hasMergeHead(git)) {
                     val repo = git.repository
                     val base = conflictStore.preMergeHead
                     check(repo.resolve(Constants.HEAD)?.name == base) { "Git conflict base no longer matches HEAD" }
@@ -751,6 +787,10 @@ class GitSyncManager @Inject constructor(
         val head = conflictStore.preMergeHead ?: return@runWithPausedMirror false
         withContext(Dispatchers.IO) {
             try {
+                if (conflictStore.initialBranch != null) {
+                    conflictStore.clear()
+                    return@withContext true
+                }
                 Git.open(repoDir).use { git ->
                     if (!hasMergeHead(git) || git.repository.resolve(Constants.HEAD)?.name != head) {
                         return@withContext false

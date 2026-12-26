@@ -4,6 +4,7 @@ import androidx.room3.immediateTransaction
 import androidx.room3.useWriterConnection
 import com.pisces312.todogit.data.db.Database
 import com.pisces312.todogit.data.entity.GitSyncCheckpoint
+import kotlinx.serialization.json.Json
 import org.eclipse.jgit.diff.DiffEntry
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.FileMode
@@ -18,8 +19,56 @@ import javax.inject.Inject
 class GitMergeImporter @Inject constructor(
     private val database: Database,
     private val importer: GitTaskImporter,
+    private val exporter: GitJsonExporter,
 ) {
     internal val checkpoints = database.gitSyncCheckpointDao()
+
+    /** Compares Room with the untouched checkout, before any local files are staged. */
+    internal suspend fun reconcileInitial(
+        repo: Repository,
+        expectedConflicts: List<GitConflict> = emptyList(),
+        resolutions: Map<String, GitResolution> = emptyMap(),
+    ): List<GitConflict> {
+        val head = repo.resolve(Constants.HEAD) ?: return emptyList()
+        val branch = repo.fullBranch
+        val tree = RevWalk(repo).use { it.parseCommit(head).tree }
+        val files = filesInTree(repo, tree).filterNot { isTagPath(it) && isLegacyTagPath(it) }
+        val standaloneTagUuids = files.filter(::isTagPath).map(::fileKey).toSet()
+
+        return database.useWriterConnection { writer ->
+            writer.immediateTransaction {
+                val remoteOnly = mutableListOf<String>()
+                val conflicts = mutableListOf<GitConflict>()
+                for (path in files) {
+                    val uuid = fileKey(path)
+                    val local = when {
+                        isEntityPath(path, GitJsonExporter.TASKS_DIR) ->
+                            database.taskDao().fetch(uuid)?.let { exporter.buildTaskJson(it) }
+                        isTagPath(path) -> database.tagDataDao().getByUuid(uuid)?.let(exporter::buildTagJson)
+                        else -> database.caldavDao().getCalendarByUuid(uuid)?.let(exporter::buildListJson)
+                    }
+                    if (local == null) {
+                        remoteOnly += path
+                        continue
+                    }
+                    val remote = readFile(repo, tree, path)
+                    if (Json.parseToJsonElement(local) != Json.parseToJsonElement(remote)) {
+                        conflicts += GitConflict(path, GitConflict.Type.CONTENT, local, remote)
+                    }
+                }
+                if (conflicts.isNotEmpty() && (conflicts != expectedConflicts || conflicts.any { it.path !in resolutions })) {
+                    return@immediateTransaction conflicts
+                }
+
+                val remoteChoices = conflicts.filter { resolutions[it.path] == GitResolution.THEIRS }.map { it.path }
+                val upserts = remoteOnly + remoteChoices
+                applyDefinitions(repo, tree, upserts)
+                applyTasks(repo, tree, upserts, skipIfLocalNewer = { false }, standaloneTagUuids = standaloneTagUuids)
+                checkpoints.put(GitSyncCheckpoint(branch = branch, appliedCommit = head.name))
+                emptyList()
+            }
+        }
+    }
 
     internal suspend fun prepare(repo: Repository, baseCommit: String?, reconcile: Boolean): GitSyncCheckpoint {
         val branch = repo.fullBranch
@@ -62,38 +111,12 @@ class GitMergeImporter @Inject constructor(
 
         return database.useWriterConnection { writer ->
             writer.immediateTransaction {
-                val lists = upserts.filter { isEntityPath(it, GitJsonExporter.LISTS_DIR) }
-                for (path in lists) {
-                    check(importer.importListFile(readFile(repo, checkNotNull(mergedTree), path))) {
-                        "Invalid list file: $path"
-                    }
-                }
-                for (path in upserts.filter { isEntityPath(it, GitJsonExporter.TAGS_DIR) && !isLegacyTagPath(it) }) {
-                    check(importer.importTagFile(readFile(repo, checkNotNull(mergedTree), path))) {
-                        "Invalid tag file: $path"
-                    }
-                }
-                for (path in deleted.filter { isEntityPath(it, GitJsonExporter.TAGS_DIR) && !isLegacyTagPath(it) }) {
+                applyDefinitions(repo, mergedTree, upserts)
+                for (path in deleted.filter { isTagPath(it) && !isLegacyTagPath(it) }) {
                     importer.deleteTagByUuid(fileKey(path))
                 }
 
-                var appliedTasks = 0
-                val parentLinks = mutableListOf<Pair<String, String>>()
-                for (path in upserts.filter { isEntityPath(it, GitJsonExporter.TASKS_DIR) }) {
-                    val backup = try {
-                        importer.decodeTaskFile(readFile(repo, checkNotNull(mergedTree), path))
-                    } catch (e: IllegalArgumentException) {
-                        throw IllegalArgumentException("Invalid task file: $path", e)
-                    }
-                    val uuid = fileKey(path)
-                    if (importer.applyTaskBackup(backup, uuid, skipIfLocalNewer = path !in changed)) {
-                        appliedTasks++
-                        backup.parentUuid?.takeIf { backup.task.deletionDate <= 0L }?.let { parent ->
-                            parentLinks += uuid to parent
-                        }
-                    }
-                }
-                importer.applyParentLinks(parentLinks)
+                val appliedTasks = applyTasks(repo, mergedTree, upserts, skipIfLocalNewer = { it !in changed })
                 val deletedTasks = deleted.filter { isEntityPath(it, GitJsonExporter.TASKS_DIR) }
                 for (path in deletedTasks) importer.deleteTaskByUuid(fileKey(path))
                 val deletedLists = deleted.filter { isEntityPath(it, GitJsonExporter.LISTS_DIR) }
@@ -103,6 +126,42 @@ class GitMergeImporter @Inject constructor(
                 "applied ${appliedTasks + deletedTasks.size} task changes"
             }
         }
+    }
+
+    private suspend fun applyDefinitions(repo: Repository, tree: ObjectId?, upserts: Collection<String>) {
+        for (path in upserts.filter { isEntityPath(it, GitJsonExporter.LISTS_DIR) }) {
+            check(importer.importListFile(readFile(repo, checkNotNull(tree), path))) { "Invalid list file: $path" }
+        }
+        for (path in upserts.filter { isTagPath(it) && !isLegacyTagPath(it) }) {
+            check(importer.importTagFile(readFile(repo, checkNotNull(tree), path))) { "Invalid tag file: $path" }
+        }
+    }
+
+    private suspend fun applyTasks(
+        repo: Repository,
+        tree: ObjectId?,
+        upserts: Collection<String>,
+        skipIfLocalNewer: (String) -> Boolean,
+        standaloneTagUuids: Set<String> = emptySet(),
+    ): Int {
+        var applied = 0
+        val parentLinks = mutableListOf<Pair<String, String>>()
+        for (path in upserts.filter { isEntityPath(it, GitJsonExporter.TASKS_DIR) }) {
+            val backup = try {
+                importer.decodeTaskFile(readFile(repo, checkNotNull(tree), path))
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("Invalid task file: $path", e)
+            }
+            val uuid = fileKey(path)
+            if (importer.applyTaskBackup(backup, uuid, skipIfLocalNewer(path), standaloneTagUuids)) {
+                applied++
+                backup.parentUuid?.takeIf { backup.task.deletionDate <= 0L }?.let { parent ->
+                    parentLinks += uuid to parent
+                }
+            }
+        }
+        importer.applyParentLinks(parentLinks)
+        return applied
     }
 
     private fun diff(repo: Repository, base: ObjectId?, head: ObjectId?): List<DiffEntry> {
@@ -136,6 +195,8 @@ class GitMergeImporter @Inject constructor(
 
     private fun isEntityPath(path: String, dir: String): Boolean =
         path.startsWith("$dir/") && path.endsWith(".json") && '/' !in path.substringAfter('/')
+
+    private fun isTagPath(path: String) = isEntityPath(path, GitJsonExporter.TAGS_DIR)
 
     private fun fileKey(path: String) = path.substringAfter('/').removeSuffix(".json")
 

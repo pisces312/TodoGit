@@ -36,6 +36,85 @@ class GitSyncManagerIntegrationTest {
     fun closeDatabases() = devices.forEach { it.database.close() }
 
     @Test
+    fun `first sync keeps a restored older task and the remote version until the user chooses`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insert("shared", "Old backup")
+        a.syncSuccessfully()
+        b.restoreFrom(a, "shared")
+        a.edit("shared", "Newer remote version")
+        a.insert("remote-only", "Created on A")
+        a.syncSuccessfully()
+        val remoteHead = head(origin)
+
+        assertEquals(GitSyncResult.Conflicts(1), b.manager.syncToGit())
+        assertEquals(remoteHead, head(origin))
+        assertEquals(remoteHead, head(b.manager.repoDirectory))
+        val file = File(b.manager.repoDirectory, "tasks/shared.json")
+        val remoteContents = file.readText()
+        assertTrue(remoteContents.contains("Newer remote version"))
+        assertEquals("Old backup", b.title("shared"))
+        assertTrue(b.conflicts.conflicts.single().ours.orEmpty().contains("Old backup"))
+        assertEquals(remoteContents, b.conflicts.conflicts.single().theirs)
+
+        b.reopen()
+        assertNull(b.mirror.flushNow())
+        assertEquals(remoteContents, file.readText())
+        assertEquals(GitSyncResult.Conflicts(1), b.manager.syncToGit())
+        val result = b.manager.resolveConflicts(mapOf("tasks/shared.json" to GitResolution.THEIRS))
+        assertTrue(result.toString(), result is GitSyncResult.NoChanges)
+        assertEquals("Newer remote version", b.title("shared"))
+        assertEquals("Created on A", b.title("remote-only"))
+        assertEquals(remoteHead, head(origin))
+        assertNoNewCommit(origin, a, b)
+    }
+
+    @Test
+    fun `first sync keeps matching and local-only tasks and publishes an explicit local choice`() = runTest {
+        val origin = createOrigin()
+        val a = device("a", origin)
+        val b = device("b", origin)
+        a.insert("shared", "Local backup")
+        a.insert("matching", "Same on both devices")
+        a.syncSuccessfully()
+        b.restoreFrom(a, "shared")
+        b.restoreFrom(a, "matching")
+        b.insert("local-only", "Created on B")
+        a.edit("shared", "Newer on A")
+        a.syncSuccessfully()
+        val remoteHead = head(origin)
+
+        Git.cloneRepository()
+            .setURI(origin.toURI().toString())
+            .setDirectory(b.manager.repoDirectory)
+            .call().close()
+        assertNull(b.mirror.flushNow())
+        Git.open(b.manager.repoDirectory).use { assertTrue(it.status().call().isClean) }
+        assertEquals(GitSyncResult.Conflicts(1), b.manager.syncToGit())
+        assertEquals(listOf("tasks/shared.json"), b.conflicts.conflicts.map { it.path })
+        assertEquals(remoteHead, head(origin))
+        assertTrue(b.manager.abortMerge())
+        assertEquals("Local backup", b.title("shared"))
+        assertNull(b.mirror.flushNow())
+        assertEquals(GitSyncResult.Conflicts(1), b.manager.syncToGit())
+
+        b.edit("shared", "Edited while comparing")
+        val staleChoice = b.manager.resolveConflicts(mapOf("tasks/shared.json" to GitResolution.THEIRS))
+        assertEquals(GitSyncResult.Conflicts(1), staleChoice)
+        assertEquals("Edited while comparing", b.title("shared"))
+        assertEquals(remoteHead, head(origin))
+
+        val result = b.manager.resolveConflicts(mapOf("tasks/shared.json" to GitResolution.OURS))
+        assertTrue(result.toString(), result is GitSyncResult.Success)
+        a.syncSuccessfully()
+        assertEquals("Edited while comparing", a.title("shared"))
+        assertEquals("Same on both devices", a.title("matching"))
+        assertEquals("Created on B", a.title("local-only"))
+        assertNoNewCommit(origin, a, b)
+    }
+
+    @Test
     fun `resolving a conflict applies the rest of the merge and both devices converge`() = runTest {
         val origin = createOrigin()
         val a = device("a", origin)
@@ -160,6 +239,8 @@ class GitSyncManagerIntegrationTest {
             private set
         lateinit var mirror: GitWorkingTreeMirror
             private set
+        lateinit var conflicts: GitConflictStore
+            private set
         var manager = createManager()
             private set
 
@@ -179,6 +260,10 @@ class GitSyncManagerIntegrationTest {
 
         suspend fun insert(uuid: String, title: String) {
             database.taskDao().createNew(Task(title = title, remoteId = uuid))
+        }
+
+        suspend fun restoreFrom(device: Device, uuid: String) {
+            database.taskDao().createNew(checkNotNull(device.database.taskDao().fetch(uuid)))
         }
 
         suspend fun edit(uuid: String, title: String) {
@@ -240,10 +325,10 @@ class GitSyncManagerIntegrationTest {
                 ),
             )
             val lock = GitRepoLock()
-            val conflicts = GitConflictStore(context)
+            conflicts = GitConflictStore(context)
             mirror = GitWorkingTreeMirror(database, exporter, lock, conflicts, preferences, context)
             return GitSyncManager(
-                sshKeyManager, preferences, conflicts, GitMergeImporter(database, importer), GitSyncEvents(), mirror,
+                sshKeyManager, preferences, conflicts, GitMergeImporter(database, importer, exporter), GitSyncEvents(), mirror,
                 lock, mock(), context,
             )
         }

@@ -47,6 +47,9 @@ class GitConflictsViewModel @Inject constructor(
     val allResolved: Boolean
         get() = items.isNotEmpty() && items.all { it.conflict.path in selections }
 
+    val isInitialSync: Boolean
+        get() = conflictStore.initialBranch != null
+
     fun reload() {
         items = conflictStore.conflicts.map { toItem(it) }
         selections = emptyMap()
@@ -64,7 +67,12 @@ class GitConflictsViewModel @Inject constructor(
         if (resolving || !allResolved) return
         viewModelScope.launch {
             resolving = true
-            result = gitSyncManager.resolveConflicts(selections)
+            val resolved = gitSyncManager.resolveConflicts(selections)
+            if (resolved is GitSyncResult.Conflicts) {
+                reload()
+            } else {
+                result = resolved
+            }
             resolving = false
         }
     }

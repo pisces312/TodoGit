@@ -85,6 +85,7 @@ class GitTaskImporter @Inject constructor(
         backup: TaskBackup,
         expectedUuid: String?,
         skipIfLocalNewer: Boolean,
+        standaloneTagUuids: Set<String> = emptySet(),
     ): Boolean =
         database.useWriterConnection { transactor ->
             transactor.immediateTransaction {
@@ -149,7 +150,7 @@ class GitTaskImporter @Inject constructor(
 
                 // Full tag definitions embedded in the task file are applied first so tag name/color/icon
                 // are complete even if tags/<uuid>.json was not imported separately.
-                backup.tagDefinitions.orEmpty().forEach { td ->
+                backup.tagDefinitions.orEmpty().filterNot { it.remoteId in standaloneTagUuids }.forEach { td ->
                     upsertTagDefinition(td)
                 }
 

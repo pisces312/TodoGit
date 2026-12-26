@@ -1,6 +1,7 @@
 package com.pisces312.todogit.backup
 
 import android.content.Context
+import android.util.AtomicFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -10,62 +11,58 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Persists pending merge conflicts to disk so they survive process death.
- * The git merge state itself also lives in .git; this store additionally keeps
- * the pre-merge HEAD (for abort) and both sides' contents (for the UI).
+ * Persists both snapshots for the conflict UI. First-sync conflicts bind to the
+ * original branch and commit and have no Git merge state.
  */
 @Singleton
 class GitConflictStore @Inject constructor(
     @ApplicationContext context: Context,
 ) {
-    private val file = File(context.filesDir, "git-sync-conflicts.json")
+    private val file = AtomicFile(File(context.filesDir, "git-sync-conflicts.json"))
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
     @Serializable
     private data class State(
         val preMergeHead: String? = null,
         val conflicts: List<GitConflict> = emptyList(),
+        val initialBranch: String? = null,
     )
 
-    var preMergeHead: String? = null
-        private set
-    var conflicts: List<GitConflict> = emptyList()
-        private set
+    @Volatile
+    private var state = load()
 
-    val hasConflicts: Boolean
-        get() = conflicts.isNotEmpty()
-
-    init {
-        load()
-    }
+    val preMergeHead get() = state.preMergeHead
+    val conflicts get() = state.conflicts
+    val initialBranch get() = state.initialBranch
+    val hasConflicts get() = conflicts.isNotEmpty()
 
     @Synchronized
-    fun save(preMergeHead: String?, conflicts: List<GitConflict>) {
-        this.preMergeHead = preMergeHead
-        this.conflicts = conflicts
+    fun save(preMergeHead: String?, conflicts: List<GitConflict>, initialBranch: String? = null) {
+        val pending = State(preMergeHead, conflicts, initialBranch)
+        val stream = file.startWrite()
         try {
-            file.writeText(json.encodeToString(State.serializer(), State(preMergeHead, conflicts)))
+            stream.write(json.encodeToString(State.serializer(), pending).toByteArray(Charsets.UTF_8))
+            file.finishWrite(stream)
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Failed to persist conflicts")
+            file.failWrite(stream)
+            throw e
         }
+        state = pending
     }
 
     @Synchronized
     fun clear() {
-        preMergeHead = null
-        conflicts = emptyList()
         file.delete()
+        state = State()
     }
 
-    private fun load() {
-        try {
-            if (!file.exists()) return
-            val state = json.decodeFromString(State.serializer(), file.readText())
-            preMergeHead = state.preMergeHead
-            conflicts = state.conflicts
-        } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Failed to load conflicts, ignoring")
-        }
+    private fun load(): State = try {
+        json.decodeFromString(State.serializer(), file.readFully().toString(Charsets.UTF_8))
+    } catch (_: java.io.FileNotFoundException) {
+        State()
+    } catch (e: Exception) {
+        Timber.tag(TAG).e(e, "Failed to load conflicts")
+        State()
     }
 
     private companion object {

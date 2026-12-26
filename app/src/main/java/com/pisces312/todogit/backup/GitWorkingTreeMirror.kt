@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.eclipse.jgit.api.Git
 import timber.log.Timber
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -139,11 +140,18 @@ class GitWorkingTreeMirror @Inject constructor(
     }
 
     suspend fun flushNow(): MirrorStats? = gitRepoLock.withLock {
-        if (conflictStore.hasConflicts || database.gitSyncCheckpointDao().pending() != null) {
+        val repoDir = File(context.filesDir, GIT_SYNC_DIR)
+        val checkpoints = database.gitSyncCheckpointDao()
+        if (conflictStore.hasConflicts || checkpoints.pending() != null || !File(repoDir, ".git").isDirectory) {
             pendingFlush = true
             return@withLock null
         }
-        flushUnderLock()
+        val branch = Git.open(repoDir).use { it.repository.fullBranch }
+        if (checkpoints.get(branch)?.appliedCommit == null) {
+            pendingFlush = true
+            return@withLock null
+        }
+        flushUnderLock(repoDir)
     }
 
     /** Call only while holding [GitRepoLock]. */

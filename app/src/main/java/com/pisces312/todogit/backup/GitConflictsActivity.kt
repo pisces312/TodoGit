@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -92,6 +95,7 @@ class GitConflictsActivity : AppCompatActivity() {
                                 .padding(padding),
                             items = viewModel.items,
                             selections = viewModel.selections,
+                            isInitialSync = viewModel.isInitialSync,
                             is24Hour = is24HourFormat,
                             onChoose = viewModel::choose,
                             onChooseAll = viewModel::chooseAll,
@@ -108,7 +112,9 @@ class GitConflictsActivity : AppCompatActivity() {
     private fun confirmAbort() {
         AlertDialog.Builder(this)
             .setTitle(R.string.git_conflicts_abort)
-            .setMessage(R.string.git_conflicts_abort_confirm)
+            .setMessage(
+                if (viewModel.isInitialSync) R.string.git_conflicts_initial_abort_confirm else R.string.git_conflicts_abort_confirm
+            )
             .setPositiveButton(R.string.ok) { _, _ -> viewModel.abort() }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -176,6 +182,7 @@ private fun ConflictList(
     modifier: Modifier,
     items: List<GitConflictsViewModel.ConflictItem>,
     selections: Map<String, GitResolution>,
+    isInitialSync: Boolean,
     is24Hour: Boolean,
     onChoose: (String, GitResolution) -> Unit,
     onChooseAll: (GitResolution) -> Unit,
@@ -189,7 +196,10 @@ private fun ConflictList(
     LazyColumn(modifier = modifier.padding(horizontal = 16.dp)) {
         item {
             Text(
-                text = stringResource(R.string.git_conflicts_subtitle, items.size),
+                text = stringResource(
+                    if (isInitialSync) R.string.git_conflicts_initial_subtitle else R.string.git_conflicts_subtitle,
+                    items.size,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
@@ -303,7 +313,8 @@ private fun SideOption(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun ConflictContent(label: String, content: String?, deletedText: String) {
     Text(text = label, style = MaterialTheme.typography.labelMedium)
     Text(
-        text = content?.take(2000) ?: deletedText,
+        text = content ?: deletedText,
+        modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

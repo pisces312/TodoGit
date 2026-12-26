@@ -18,7 +18,7 @@ TodoGit 的唯一同步方式。应用内部常驻一个 Git 仓库工作区（`
 ```
 Room DB 增删改
   → InvalidationTracker Flow（防抖 1.5s，暂停/冲突期间打 pendingFlush 补刷标记）
-  → GitWorkingTreeMirror.flushNow()（持 GitRepoLock）
+  → GitWorkingTreeMirror.flushNow()（持 GitRepoLock，已建立同步基线才写入）
   → 用 GitMirrorDao 轻量投影计算每任务 64 位签名（modified/deleted/parent + 子表哈希排序折叠）
   → 仅签名变化或磁盘文件缺失的任务批量 taskDao.fetch 后序列化
   → writeIfChanged（字节一致不写盘）；按私有账本只删“曾被本机镜像且已从 DB 物理删除”的文件
@@ -30,8 +30,9 @@ Room DB 增删改
 ```
 GitRepoLock.withLock + setPaused(true)（全程排他）
   → clone（若未初始化）/ 先恢复 Room 中的待回写批次
+  → 切换分支前提交当前已对账分支的本地改动
+  → 分支尚无基线时，先比较原始提交树与 Room，完成首次对账
   → mirror.flushUnderLock() 对齐当前 DB → 工作区
-  → 分支不对先 commit 当前分支脏改动再 checkoutBranch
   → commitWorkingTreeIfNeeded（先本地提交工作区改动，绝不先 reset --hard）
   → 在 Room 记录当前分支和 preMergeHead → mergeRemote（fetch + merge RESOLVE）
        ├─ 冲突：存 GitConflictStore，等待用户选择并提交合并
@@ -42,6 +43,8 @@ GitRepoLock.withLock + setPaused(true)（全程排他）
   → 祖先校验（origin 必须包含在本地 HEAD 中）+ git push + 逐 ref 状态校验（必要时 lsRemote 兜底）
 finally: setPaused(false)（若有 pendingFlush 自动补刷）
 ```
+
+首次对账按 UUID 比较任务、清单和标签。相同 JSON 直接接受，只有远端存在的项目导入 Room，只有本地存在的项目在对账后镜像到工作区。双方都有同一 UUID 且内容不同的项目保存两份快照，由现有冲突页逐项选择。等待选择期间，Room 和 clone 的原始提交保留各自版本。应用选择时重新比较快照，再把远端选项和首次检查点写入同一个 Room 事务。若本地在等待期间有新编辑，冲突页刷新后再选择。
 
 ### 3. 底部同步进度条展示与退出（`TaskListFragment`）
 - 运行中：收起显示当前主要步骤，点标题展开完整同步日志（可复制/分享）；点 `×` 仅隐藏本轮运行中的面板，下一轮新同步自动复位显示。
