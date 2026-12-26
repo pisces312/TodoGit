@@ -12,7 +12,7 @@ It supports Android 8.0 and later on ARM64 devices.
 ## Added in TodoGit
 
 - **Git sync.** Send readable JSON task snapshots to your own Git remote over SSH.
-  Each commit records what changed. Open **Settings → Backups → Git Sync** to configure it.
+  Each commit records what changed. Open **Settings → Git Sync** to configure it.
 - **Inline editing.** Edit task and subtask titles where they appear. Use the arrow
   at the end of a task row to open its details.
 - **Faster subtask management.** Add subtasks directly from the list and delete all

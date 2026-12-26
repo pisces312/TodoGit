@@ -42,6 +42,7 @@ class SettingsPaneParcelTest {
             SettingsDestination.DateAndTime,
             SettingsDestination.NavigationDrawer,
             SettingsDestination.Backups,
+            SettingsDestination.GitSync,
             SettingsDestination.Widgets,
             SettingsDestination.McpServer,
             SettingsDestination.Advanced,

@@ -13,22 +13,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import com.pisces312.todogit.data.composeIcon
-import com.pisces312.todogit.data.composeTitle
 import com.pisces312.todogit.CommonParcelable
 import com.pisces312.todogit.CommonParcelize
-import com.pisces312.todogit.data.entity.CaldavAccount
 import todogit.kmp.generated.resources.Res
 import todogit.kmp.generated.resources.EPr_edit_screen_options
-import todogit.kmp.generated.resources.add_account
+import todogit.kmp.generated.resources.about
 import todogit.kmp.generated.resources.backup_BPr_header
 import todogit.kmp.generated.resources.date_and_time
-import todogit.kmp.generated.resources.git_sync_title
 import todogit.kmp.generated.resources.debug
-import todogit.kmp.generated.resources.about
+import todogit.kmp.generated.resources.git_sync_title
 import todogit.kmp.generated.resources.mcp_server
 import todogit.kmp.generated.resources.navigation_drawer
 import todogit.kmp.generated.resources.notifications
@@ -94,13 +89,11 @@ data class OpenTaskAccountSettingsPane(val accountId: Long) : SettingsPane
 
 @Composable
 fun MainSettingsScreen(
-    accounts: List<CaldavAccount>,
     showBackupWarning: Boolean,
     showWidgets: Boolean,
     showNotifications: Boolean = true,
     showMcpServer: Boolean = false,
     isDebug: Boolean = false,
-    onAccountClick: (CaldavAccount) -> Unit,
     onSettingsClick: (SettingsDestination) -> Unit,
     bottomContent: @Composable () -> Unit = {},
 ) {
@@ -111,28 +104,6 @@ fun MainSettingsScreen(
             .verticalScroll(rememberScrollState())
     ) {
         Spacer(modifier = Modifier.height(SettingsContentPadding))
-
-        // Local lists card group (remote accounts removed; Git sync lives in Settings)
-        val localAccounts = accounts.filter { it.isLocalList }
-        if (localAccounts.isNotEmpty()) {
-            val totalAccountItems = localAccounts.size
-            Column(
-                modifier = Modifier.padding(horizontal = SettingsContentPadding),
-                verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
-            ) {
-                localAccounts.forEachIndexed { index, account ->
-                    SettingsItemCard(
-                        position = CardPosition.forIndex(index, totalAccountItems),
-                    ) {
-                        AccountRow(
-                            account = account,
-                            onClick = { onAccountClick(account) },
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(SettingsContentPadding))
-        }
 
         SettingsCategories(
             showBackupWarning = showBackupWarning,
@@ -156,6 +127,22 @@ fun SettingsCategories(
     isDebug: Boolean,
     onSettingsClick: (SettingsDestination) -> Unit,
 ) {
+    // Git sync island (flagship feature, first entry in Settings)
+    Column(
+        modifier = Modifier.padding(horizontal = SettingsContentPadding),
+        verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
+    ) {
+        SettingsItemCard(position = CardPosition.Only) {
+            PreferenceRow(
+                title = stringResource(Res.string.git_sync_title),
+                icon = TasksIcons.SYNC,
+                onClick = { onSettingsClick(SettingsDestination.GitSync) },
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(SettingsContentPadding))
+
     // Appearance island
     Column(
         modifier = Modifier.padding(horizontal = SettingsContentPadding),
@@ -295,21 +282,4 @@ fun SettingsCategories(
     }
 
     Spacer(modifier = Modifier.height(SettingsContentPadding))
-}
-
-@Composable
-private fun AccountRow(
-    account: CaldavAccount,
-    onClick: () -> Unit,
-) {
-    val icon = account.composeIcon
-    val title = account.composeTitle
-    PreferenceRow(
-        title = if (title != null) stringResource(title) else account.name.orEmpty(),
-        summary = account.name,
-        iconDrawable = icon?.drawable,
-        iconTint = if (icon?.tinted == true) null else Color.Unspecified,
-        showError = account.hasError,
-        onClick = onClick,
-    )
 }

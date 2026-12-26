@@ -187,7 +187,7 @@
     <string name="drawer_reorder_hint">Long-press and drag to reorder</string>
     <string name="hide_unused_tags">Hide unused tags</string>
     <string name="hide_unused_places">Hide unused places</string>
-    <string name="backup_BPr_header">Backups</string>
+    <string name="backup_BPr_header">Local backup</string>
     <string name="preferences_advanced">Advanced</string>
     <string name="debug">Debug</string>
     <string name="about">About</string>

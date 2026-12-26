@@ -440,7 +440,6 @@ File %1$s contained %2$s.\n\n
   <string name="button_learn_more">Learn more</string>
   <string name="widget_view_more_tasks">View more tasks</string>
   <!-- Git sync -->
-  <string name="git_sync_title">Git Sync</string>
   <string name="git_sync_enabled">Enable Git sync</string>
   <string name="git_sync_repo_url">Repository URL</string>
   <string name="git_sync_repo_url_hint">git@github.com:user/repo.git</string>

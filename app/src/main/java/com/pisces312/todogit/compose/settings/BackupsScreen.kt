@@ -31,7 +31,6 @@ fun BackupsScreen(
     onImportBackup: () -> Unit,
     onBackupsEnabled: (Boolean) -> Unit,
     onIgnoreWarnings: (Boolean) -> Unit,
-    onGitSync: () -> Unit = {},
     onExportSettings: () -> Unit = {},
     onImportSettings: () -> Unit = {},
     settingsExportResult: String? = null,
@@ -43,16 +42,6 @@ fun BackupsScreen(
             .background(MaterialTheme.colorScheme.surface)
             .verticalScroll(rememberScrollState())
     ) {
-        Spacer(modifier = Modifier.height(SettingsContentPadding))
-
-        // Git Sync section (first option)
-        SettingsItemCard(modifier = Modifier.padding(horizontal = SettingsContentPadding)) {
-            PreferenceRow(
-                title = stringResource(R.string.git_sync_title),
-                onClick = onGitSync,
-            )
-        }
-
         Spacer(modifier = Modifier.height(SettingsContentPadding))
 
         // Backup directory, backup now, import

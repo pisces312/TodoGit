@@ -20,7 +20,6 @@ import com.pisces312.todogit.extensions.Context.takePersistableUriPermission
 import com.pisces312.todogit.extensions.Context.toast
 import com.pisces312.todogit.files.FileHelper
 import com.pisces312.todogit.preferences.BasePreferences
-import com.pisces312.todogit.preferences.MainPreferences
 import com.pisces312.todogit.preferences.PreferencesViewModel
 import com.pisces312.todogit.themes.TasksSettingsTheme
 import com.pisces312.todogit.themes.Theme
@@ -132,13 +131,6 @@ class Backups : Fragment() {
                 onBackupsEnabled = { viewModel.updateBackupsEnabled(it) },
                 onIgnoreWarnings = { enabled ->
                     viewModel.updateIgnoreWarnings(enabled, preferencesViewModel)
-                },
-                onGitSync = {
-                    val activity = activity as? MainPreferences ?: return@BackupsScreen
-                    activity.startPreference(
-                        GitSync(),
-                        getString(R.string.git_sync_title)
-                    )
                 },
                 onExportSettings = {
                     exportSettingsDirLauncher.launch(
