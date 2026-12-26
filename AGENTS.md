@@ -52,14 +52,21 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
    - 本地增删改只通过 `GitWorkingTreeMirror` 增量写工作区文件，**禁止自动触发 Git commit/pull/push**；
      只有用户显式触发同步（`GitSyncWorker`）才走「先 commit 本地 → merge → 按 tree diff 回写 DB → push」。
    - 常规同步**禁止**调 `GitJsonExporter.exportTo`（它会清空重建目录）或 `reset --hard` 冲掉未提交工作区；
-     工作区删除只限镜像账本记录过且已从 DB 物理删除的 UUID 文件。
-   - `GitRepoLock` 不可重入：`syncToGit`/`resolveConflicts`/`flushNow` 包装锁内只能调对应 `*Locked`/`*UnderLock` 方法。
-   - **UUID 关联铁律**：任务 UUID 即 `tasks.remoteId`（创建时分配，`TaskDao.createNew`/`update` 兜底非空且非 `"0"`），
-     同步到另一台设备必须把该 UUID 原样写进对方 DB `tasks.remoteId`（导入以文件名 UUID/`remoteId` 为准，只按 UUID 查找），
-     **绝不按 title/名称关联任务**；标签也按 UUID 关联——任务 `tags` 带 `tagUid`（=`TagData.remoteId`），
-     `tags/<uuid>.json` 文件名与 JSON `remoteId` 一致并**先于任务导入**，标签名只是显示字段，不按名字关联。
-   - Git JSON 必须跨设备字节收敛：任务不导出 `caldavTasks`/`vtodo`，墓碑只写 `task`+`listUuid`；导入 DB 必须用
-     `taskDao.update(..., updateTimestamp = false)` 保留远端 `modified`。
+     工作区删除只限镜像账本记录过且已从 DB 物理删除的 UUID 文件。**唯一例外**是用户在设置页显式点击
+     「重建工作区并同步」（`rebuildWorkspaceAndSync`）：持锁在目标分支上清掉非隐藏导出文件后从 DB 全量重导出，
+     再走正常 commit/merge/push（保留 `.git` 历史与 Room DB，不 force push）。
+   - `GitRepoLock` 不可重入：`syncToGit`/`rebuildWorkspaceAndSync`/`resolveConflicts`/`flushNow` 包装锁内只能调对应
+     `*Locked`/`*UnderLock` 方法（如 `rebuildWorkspaceUnderLock`/`flushUnderLock(repoDir)`）。
+   - **UUID 关联与终身不变铁律**：任务 UUID 即 `tasks.remoteId`，创建时分配；`TaskDao.update` 和
+     `updateInternal(List)` 必须将已有有效 `remoteId` 钉住为 DB 现值（即使调用方传入新 UUID 也不许改），
+     仅对 DB 现值为空/`"0"` 的历史行自愈。同步到另一台设备必须把该 UUID 原样写进对方 DB `tasks.remoteId`
+     （导入以文件名 UUID/`remoteId` 为准，只按 UUID 查找；新 UUID 一律直接作为新任务创建），**绝不按 title/名称
+     关联任务**；标签也按 UUID 关联——`tagUid` = `TagData.remoteId`，标签名只是显示字段。
+   - **单任务 JSON 自包含与字节收敛**：任务 JSON 用 `encodeDefaults = true` 显式写出全部 `Task` 字段，并内嵌
+     `listUuid`/`parentUuid`/`alarms`/`geofences`/`places`/`tags`/`tagDefinitions`/`comments`/`attachments`/
+     `attachmentFiles`（设备私有 `caldavTasks`/`vtodo`/本机 `_id` 不导出）。必须满足 `export(import(x)) == x`：
+     导入用 `taskDao.update(..., updateTimestamp = false)`（新行直接 `taskDao.insert` 保留远端 `creationDate`），
+     `parentUuid`/`listUuid` 为 null 时清空对应关联而非保留旧值或回退默认清单，墓碑按全量 `task` 字段覆盖。
    - Kotlin 块注释支持嵌套：KDoc/注释里**严禁出现 `/*` 相邻字符**（例如 `` `meta/*.json` `` 的 `/*` 会开启内层注释
      把后半文件吞掉，报 `Missing '}'` 和 EOF `Unclosed comment`）。
 

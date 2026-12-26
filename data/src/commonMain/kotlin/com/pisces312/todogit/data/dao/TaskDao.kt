@@ -29,6 +29,8 @@ private const val MAX_TIME = 9999999999999
 
 private val WHITESPACE = Regex("\\s+")
 
+data class TaskRemoteIdPair(val id: Long, val remoteId: String?)
+
 @Dao
 abstract class TaskDao(private val database: Database) {
     @Query("""
@@ -70,6 +72,12 @@ FROM (
 
     @Query("SELECT * FROM tasks WHERE remoteId = :remoteId")
     abstract suspend fun fetch(remoteId: String): Task?
+
+    @Query("SELECT remoteId FROM tasks WHERE _id = :id LIMIT 1")
+    internal abstract suspend fun getRemoteId(id: Long): String?
+
+    @Query("SELECT _id AS id, remoteId AS remoteId FROM tasks WHERE _id IN (:ids)")
+    internal abstract suspend fun getRemoteIds(ids: List<Long>): List<TaskRemoteIdPair>
 
     @Query("SELECT * FROM tasks WHERE completed = 0 AND deleted = 0")
     abstract suspend fun getActiveTasks(): List<Task>
@@ -220,8 +228,15 @@ FROM recursive_tasks
                 task.order = it.order
             }
         }
-        if (Task.isUuidEmpty(task.remoteId)) {
-            task.remoteId = UUIDHelper.newUUID()
+        // UUID immutability: once a row is persisted with a valid remoteId, content updates can never
+        // change it (even if the caller passed a different uuid or NO_UUID). Only heal rows whose
+        // persisted remoteId is itself missing / NO_UUID.
+        val persistedUuid = getRemoteId(task.id)?.trim()
+        task.remoteId = when {
+            !Task.isUuidEmpty(persistedUuid) -> persistedUuid!!
+            !original?.remoteId.isNullOrBlank() && !Task.isUuidEmpty(original?.remoteId) -> original!!.remoteId!!.trim()
+            !Task.isUuidEmpty(task.remoteId) -> task.remoteId!!.trim()
+            else -> UUIDHelper.newUUID()
         }
         if (updateTimestamp && (!task.insignificantChange(original) || task.checkTransitory(SYNC_TAGS, SYNC_ALARMS, SYNC_LOCATION))) {
             task.modificationDate = DateTimeUtils2.currentTimeMillis()
@@ -240,16 +255,31 @@ FROM recursive_tasks
     internal abstract suspend fun updateInternal(task: Task): Int
 
     @Update
-    abstract suspend fun updateInternal(tasks: List<Task>)
+    internal abstract suspend fun updateInternalBatch(tasks: List<Task>)
+
+    @Transaction
+    open suspend fun updateInternal(tasks: List<Task>) {
+        if (tasks.isEmpty()) return
+        val persisted = getRemoteIds(tasks.map { it.id }).associate { it.id to it.remoteId }
+        for (task in tasks) {
+            val persistedUuid = persisted[task.id]?.trim()
+            task.remoteId = if (!Task.isUuidEmpty(persistedUuid)) {
+                persistedUuid!!
+            } else if (!Task.isUuidEmpty(task.remoteId)) {
+                task.remoteId!!.trim()
+            } else {
+                UUIDHelper.newUUID()
+            }
+        }
+        updateInternalBatch(tasks)
+    }
 
     suspend fun createNew(task: Task): Long {
         task.id = Task.NO_ID
         if (task.creationDate == 0L) {
             task.creationDate = DateTimeUtils2.currentTimeMillis()
         }
-        if (Task.isUuidEmpty(task.remoteId)) {
-            task.remoteId = UUIDHelper.newUUID()
-        }
+        task.remoteId = task.remoteId?.trim()?.takeIf { !Task.isUuidEmpty(it) } ?: UUIDHelper.newUUID()
         val insert = insert(task)
         task.id = insert
         return task.id

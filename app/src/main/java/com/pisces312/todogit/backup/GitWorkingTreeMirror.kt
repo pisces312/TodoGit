@@ -143,9 +143,10 @@ class GitWorkingTreeMirror @Inject constructor(
     suspend fun flushNow(): MirrorStats = gitRepoLock.withLock { flushUnderLock() }
 
     /** Call only while holding [GitRepoLock]. */
-    suspend fun flushUnderLock(): MirrorStats {
+    suspend fun flushUnderLock(
+        repoDir: File = File(context.filesDir, GIT_SYNC_DIR),
+    ): MirrorStats {
         val ledger = readLedger()
-        val repoDir = File(context.filesDir, GIT_SYNC_DIR)
         repoDir.mkdirs()
         val tasksDir = File(repoDir, GitJsonExporter.TASKS_DIR).apply { mkdirs() }
         val listsDir = File(repoDir, GitJsonExporter.LISTS_DIR).apply { mkdirs() }
@@ -339,6 +340,27 @@ class GitWorkingTreeMirror @Inject constructor(
             tag.d("Mirror flush: wrote $written file(s), removed $deleted file(s), ${currentTaskUuids.size} tasks total")
         }
         return MirrorStats(written = written, deleted = deleted, taskCount = currentTaskUuids.size)
+    }
+
+    /**
+     * Explicit full rebuild ("重建工作区"): wipe old exported data in the local git working tree and
+     * re-export everything from the Room database. Must be called while holding [GitRepoLock] with the
+     * mirror paused (e.g. from GitSyncManager). Never touches Room DB or `.git` / dotfiles (`.gitignore`).
+     * Keeps `.git` so the subsequent commit records real file deletions/changes and merges/pushes natively
+     * without rewriting remote history. Rebuilds signature cache and ledger without redundant file writes.
+     */
+    suspend fun rebuildWorkspaceUnderLock(repoDir: File): MirrorStats {
+        repoDir.mkdirs()
+        var removedEntries = 0
+        repoDir.listFiles()?.forEach { entry ->
+            if (!entry.name.startsWith(".") && entry.deleteRecursively()) {
+                removedEntries++
+            }
+        }
+        clearCaches()
+        val exportedTasks = gitJsonExporter.exportTo(repoDir)
+        tag.i("Rebuilt workspace from DB: removed $removedEntries non-hidden root entries, exported $exportedTasks tasks")
+        return flushUnderLock(repoDir)
     }
 
     /** Drop in-memory caches and on-disk ledger (after wiping/resetting local repo directory). */

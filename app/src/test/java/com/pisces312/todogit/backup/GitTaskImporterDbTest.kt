@@ -11,6 +11,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,6 +74,29 @@ class GitTaskImporterDbTest {
         db.close()
     }
 
+    private fun recreateDatabase() {
+        db.close()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, Database::class.java)
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .addCallback(Database.CALLBACK)
+            .setDriver(AndroidSQLiteDriver())
+            .build()
+        importer = GitTaskImporter(
+            database = db,
+            taskDao = db.taskDao(),
+            caldavDao = db.caldavDao(),
+            alarmDao = db.alarmDao(),
+            locationDao = db.locationDao(),
+            tagDao = db.tagDao(),
+            tagDataDao = db.tagDataDao(),
+            userActivityDao = db.userActivityDao(),
+            taskAttachmentDao = db.taskAttachmentDao(),
+            taskDeleter = taskDeleter,
+        )
+        dbExporter = dbExporter()
+    }
+
     private suspend fun importList(listUuid: String, name: String) {
         val list = CaldavCalendar(id = 0L, uuid = listUuid, name = name, account = "account-of-device-A")
         assertTrue(importer.importListFile(dbExporter.buildListJson(list)))
@@ -117,6 +142,13 @@ class GitTaskImporterDbTest {
         val refComments: com.pisces312.todogit.data.dao.UserActivityDao = mock()
         val refAttach: com.pisces312.todogit.data.dao.TaskAttachmentDao = mock()
         val refTasks: com.pisces312.todogit.data.dao.TaskDao = mock()
+        whenever(refCaldav.getTasks(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(refAlarms.getAlarms(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(refGeo.getGeofencesForTask(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(refTags.getTagDataForTask(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(refComments.getComments(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(refAttach.getAttachmentsForTask(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(refAttach.getAttachments(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
         whenever(refCaldav.getTasks(10L)).thenReturn(
             listOf(com.pisces312.todogit.data.entity.CaldavTask(task = 10L, calendar = listUuid, remoteId = "device-A-cd-id"))
         )
@@ -125,6 +157,7 @@ class GitTaskImporterDbTest {
         whenever(refGeo.getGeofencesForTask(10L)).thenReturn(emptyList())
         whenever(refComments.getComments(10L)).thenReturn(emptyList())
         whenever(refAttach.getAttachmentsForTask(10L)).thenReturn(emptyList())
+        whenever(refAttach.getAttachments(10L)).thenReturn(emptyList())
 
         val refExporter = GitJsonExporter(
             tagDataDao = refTags,
@@ -235,5 +268,208 @@ class GitTaskImporterDbTest {
         assertNotNull(stored)
         assertEquals(fileUuid, stored!!.remoteId)
         assertNull(db.taskDao().fetch(Task.NO_UUID))
+    }
+
+    @Test
+    fun `task uuid is immutable across content edits even if caller passes a different uuid`() = runTest {
+        val id = db.taskDao().createNew(Task(title = "初始标题"))
+        val original = db.taskDao().fetch(id)!!
+        val uuid = original.remoteId!!
+        assertTrue(!Task.isUuidEmpty(uuid))
+
+        // Normal content edits
+        original.title = "改了标题"
+        original.notes = "改了备注"
+        original.priority = 3
+        original.dueDate = 123456789L
+        assertTrue(db.taskDao().update(original, updateTimestamp = false, markDirty = false))
+        assertEquals(uuid, db.taskDao().fetch(id)!!.remoteId)
+
+        // Hostile / buggy caller passing a brand-new remoteId or NO_UUID on an existing row id
+        db.taskDao().update(original.copy(remoteId = UUIDHelper.newUUID(), title = "再次改名"), original = original)
+        assertEquals(uuid, db.taskDao().fetch(id)!!.remoteId)
+
+        db.taskDao().update(original.copy(remoteId = Task.NO_UUID), updateTimestamp = false)
+        assertEquals(uuid, db.taskDao().fetch(id)!!.remoteId)
+
+        // Batch update path (CompletionDao uses taskDao.updateInternal(List))
+        db.taskDao().updateInternal(listOf(original.copy(completionDate = 999L, remoteId = UUIDHelper.newUUID())))
+        val afterBatch = db.taskDao().fetch(id)!!
+        assertEquals(uuid, afterBatch.remoteId)
+        assertEquals(999L, afterBatch.completionDate)
+    }
+
+    @Test
+    fun `single self-contained task json creates complete new task by new uuid without other files and round trips byte identical`() = runTest {
+        val listUuid = "list-self-contained"
+        val taskUuid = "task-self-contained-uuid"
+        val tagUuid = "tag-self-contained-uuid"
+        val placeUid = "place-self-contained-uuid"
+        val fileUuid = "file-self-contained-uuid"
+        val commentUuid = "comment-self-contained-uuid"
+
+        importList(listUuid, "出行清单")
+        db.tagDataDao().insert(
+            TagData(remoteId = tagUuid, name = "旅行", color = 0x123456, tagOrdering = "[]", icon = "flight", order = 5)
+        )
+        db.locationDao().insert(
+            com.pisces312.todogit.data.entity.Place(
+                uid = placeUid,
+                name = "机场",
+                address = "北京市朝阳区",
+                latitude = 40.08,
+                longitude = 116.58,
+                radius = 300,
+                color = 99,
+                icon = "airport",
+                order = 2,
+            )
+        )
+        val taskId = db.taskDao().createNew(
+            Task(
+                title = "去机场",
+                notes = "带身份证",
+                priority = 2,
+                dueDate = 1_700_000_000_000L,
+                hideUntil = 1_699_999_000_000L,
+                creationDate = 1_600_000_000_000L,
+                modificationDate = 1_650_000_000_000L,
+                completionDate = 0L,
+                deletionDate = 0L,
+                estimatedSeconds = 1800,
+                elapsedSeconds = 60,
+                timerStart = 0L,
+                ringFlags = 5,
+                reminderLast = 1_640_000_000_000L,
+                reminderDismissed = 7L,
+                recurrence = "RRULE:FREQ=WEEKLY",
+                repeatFrom = 1,
+                calendarURI = "content://calendar/events/42",
+                remoteId = taskUuid,
+                isCollapsed = true,
+                order = 17L,
+                readOnly = false,
+            )
+        )
+        val storedTask = db.taskDao().fetch(taskId)!!
+        db.caldavDao().insert(com.pisces312.todogit.data.entity.CaldavTask(task = taskId, calendar = listUuid))
+        db.tagDao().insert(storedTask, listOf(db.tagDataDao().getByUuid(tagUuid)!!))
+        db.alarmDao().insert(
+            listOf(
+                com.pisces312.todogit.data.entity.Alarm(task = taskId, time = 111L, type = 0, repeat = 0, interval = 0),
+                com.pisces312.todogit.data.entity.Alarm(task = taskId, time = 222L, type = 1, repeat = 3, interval = 60L),
+            )
+        )
+        db.locationDao().insert(
+            com.pisces312.todogit.data.entity.Geofence(task = taskId, place = placeUid, isArrival = true, isDeparture = false)
+        )
+        db.userActivityDao().insert(
+            com.pisces312.todogit.data.entity.UserActivity(
+                remoteId = commentUuid, message = "已订票", picture = "", targetId = taskUuid, created = 1_630_000_000_000L
+            )
+        )
+        db.taskAttachmentDao().insert(
+            com.pisces312.todogit.data.entity.TaskAttachment(remoteId = fileUuid, name = "ticket.pdf", uri = "attachments/ticket.pdf")
+        )
+        val fileRow = db.taskAttachmentDao().getAttachment(fileUuid)!!
+        db.taskAttachmentDao().insert(listOf(com.pisces312.todogit.data.entity.Attachment(task = taskId, fileId = fileRow.id!!, attachmentUid = fileUuid)))
+
+        val freshTaskA = db.taskDao().fetch(taskId)!!
+        val jsonA = dbExporter.buildTaskJson(freshTaskA)
+        val jsonObjA = kotlinx.serialization.json.Json.parseToJsonElement(jsonA).jsonObject
+
+        // All Task serialized fields must be explicitly present in the JSON (encodeDefaults = true)
+        val taskObj = jsonObjA["task"]!!.jsonObject
+        val expectedTaskKeys = setOf(
+            "title", "priority", "dueDate", "hideUntil", "creationDate", "modificationDate",
+            "completionDate", "deletionDate", "notes", "estimatedSeconds", "elapsedSeconds",
+            "timerStart", "ringFlags", "reminderLast", "reminderDismissed", "recurrence",
+            "repeatFrom", "calendarURI", "remoteId", "isCollapsed", "order", "readOnly",
+        )
+        assertEquals(expectedTaskKeys, taskObj.keys)
+        for (key in listOf("alarms", "geofences", "places", "tags", "tagDefinitions", "comments", "attachments", "attachmentFiles")) {
+            assertTrue("Expected top-level self-contained key $key", jsonObjA.containsKey(key))
+        }
+
+        // Move to a completely fresh "Device B" database; import ONLY this one JSON file (no list/tag/place file import!)
+        recreateDatabase()
+        assertTrue(importer.importTaskFile(jsonA, expectedUuid = taskUuid))
+
+        val imported = db.taskDao().fetch(taskUuid)!!
+        assertEquals(taskUuid, imported.remoteId)
+        assertEquals("去机场", imported.title)
+        assertEquals("带身份证", imported.notes)
+        assertEquals(1_600_000_000_000L, imported.creationDate)
+        assertEquals(1_650_000_000_000L, imported.modificationDate)
+        assertEquals(listUuid, db.caldavDao().getTasks(imported.id).single { !it.isDeleted() }.calendar)
+        assertEquals(tagUuid, db.tagDataDao().getByUuid(tagUuid)!!.remoteId)
+        assertEquals("旅行", db.tagDataDao().getByUuid(tagUuid)!!.name)
+        assertEquals(tagUuid, db.tagDao().getTagsForTask(imported.id).single().tagUid)
+        assertEquals(placeUid, db.locationDao().getByUid(placeUid)!!.uid)
+        assertEquals(2, db.alarmDao().getAlarms(imported.id).size)
+        assertEquals(1, db.locationDao().getGeofencesForTask(imported.id).size)
+        assertEquals(1, db.userActivityDao().getComments(imported.id).size)
+        assertEquals(1, db.taskAttachmentDao().getAttachmentsForTask(imported.id).size)
+        assertEquals("ticket.pdf", db.taskAttachmentDao().getAttachment(fileUuid)!!.name)
+
+        // Byte-identical re-export on Device B (no ping-pong)
+        assertEquals(jsonA, dbExporter.buildTaskJson(imported))
+    }
+
+    @Test
+    fun `subtask json imported before parent resolves parentUuid via applyParentLinks and round trips`() = runTest {
+        val parentUuid = "parent-uuid-900"
+        val childUuid = "child-uuid-901"
+        val parentTask = Task(title = "父任务", remoteId = parentUuid, creationDate = 100L, modificationDate = 200L)
+        val parentJson = dbExporter.buildTaskJson(parentTask)
+
+        val childTask = Task(title = "子任务", remoteId = childUuid, creationDate = 101L, modificationDate = 201L)
+        val childJsonWithParent = TaskBackup(task = childTask, parentUuid = parentUuid).let {
+            kotlinx.serialization.json.Json {
+                prettyPrint = true; prettyPrintIndent = "  "; encodeDefaults = true; explicitNulls = true
+            }.encodeToString(TaskBackup.serializer(), it)
+        }
+
+        assertTrue(importer.importTaskFile(childJsonWithParent, expectedUuid = childUuid))
+        assertEquals(0L, db.taskDao().fetch(childUuid)!!.parent) // parent row not imported yet
+
+        assertTrue(importer.importTaskFile(parentJson, expectedUuid = parentUuid))
+        importer.applyParentLinks(listOf(childUuid to parentUuid))
+
+        val childInDb = db.taskDao().fetch(childUuid)!!
+        val parentInDb = db.taskDao().fetch(parentUuid)!!
+        assertEquals(parentInDb.id, childInDb.parent)
+        assertEquals(parentUuid, dbExporter.buildTaskJson(childInDb).let { kotlinx.serialization.json.Json.parseToJsonElement(it).jsonObject["parentUuid"]?.jsonPrimitive?.content })
+
+        // Unparenting via JSON without parentUuid sets parent back to 0 (no stale parent kept)
+        val rootChildJson = kotlinx.serialization.json.Json {
+            prettyPrint = true; prettyPrintIndent = "  "; encodeDefaults = true; explicitNulls = true
+        }.encodeToString(TaskBackup.serializer(), TaskBackup(task = childInDb))
+        assertTrue(importer.importTaskFile(rootChildJson, expectedUuid = childUuid))
+        assertEquals(0L, db.taskDao().fetch(childUuid)!!.parent)
+        assertTrue("parentUuid" !in kotlinx.serialization.json.Json.parseToJsonElement(dbExporter.buildTaskJson(db.taskDao().fetch(childUuid)!!)).jsonObject)
+        assertTrue(parentJson.contains(parentUuid))
+    }
+
+    @Test
+    fun `tombstone import overwrites full task fields and keeps exact timestamps and round trips byte identical`() = runTest {
+        val uuid = "tombstone-uuid-77"
+        val id = db.taskDao().createNew(Task(title = "旧标题", remoteId = uuid, creationDate = 10L, modificationDate = 20L))
+        val remoteDeleted = db.taskDao().fetch(id)!!.copy(
+            title = "删除前改过的新标题",
+            notes = "最后备注",
+            deletionDate = 30L,
+            modificationDate = 30L,
+        )
+        val tombJson = dbExporter.buildTaskJson(remoteDeleted)
+
+        assertTrue(importer.importTaskFile(tombJson, expectedUuid = uuid))
+        val local = db.taskDao().fetch(uuid)!!
+        assertEquals("删除前改过的新标题", local.title)
+        assertEquals("最后备注", local.notes)
+        assertEquals(30L, local.deletionDate)
+        assertEquals(30L, local.modificationDate)
+        assertEquals(uuid, local.remoteId)
+        assertEquals(tombJson, dbExporter.buildTaskJson(local))
     }
 }

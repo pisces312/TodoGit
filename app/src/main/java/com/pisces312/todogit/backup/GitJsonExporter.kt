@@ -46,12 +46,15 @@ import javax.inject.Singleton
  * meta/filters.json             saved filters (local auto ids, kept as one collection file)
  * meta/task-list-metadata.json  per-list metadata (composite keys, collection file)
  * meta/task-attachments.json    task↔attachment link table (collection file)
- * tasks/<uuid>.json             one file per task, embeds its alarms, geofences, tag refs
- *                               ({name, tagUid} linked by tagUid UUID, never by name),
- *                               comments, attachment metadata and listUuid/parentUuid.
- *                               Tombstones (deletionDate > 0) only carry task + listUuid.
- *                               Device-local caches (caldavTasks links, vtodo files) are never exported
- *                               so JSON round-trips byte-identically across devices.
+ * tasks/<uuid>.json             self-contained task file: all Task fields explicitly encoded
+ *                               (encodeDefaults=true) plus listUuid/parentUuid, alarms, geofences,
+ *                               places (full Place definitions for geofences), tags ({name, tagUid}),
+ *                               tagDefinitions (full TagData), comments, attachments and
+ *                               attachmentFiles (full TaskAttachment metadata). Linked strictly
+ *                               by UUID, never by name. Tombstones (deletionDate > 0) carry the full
+ *                               task object + listUuid only (applied in full on import, byte-identical).
+ *                               Device-local caches (caldavTasks link rows, vtodo disk cache) are never
+ *                               exported so JSON round-trips byte-identically across devices.
  * lists/<uuid>.json             task lists (CaldavCalendar, normalized to omit device-local fields)
  * tags/<uuid>.json              tag definitions (filename and remoteId field are TagData.remoteId UUID)
  * places/<uid>.json             places
@@ -78,6 +81,8 @@ class GitJsonExporter @Inject constructor(
         prettyPrint = true
         prettyPrintIndent = "  "
         ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = true
     }
 
     private fun tag() = Timber.tag("GitJsonExporter")
@@ -212,21 +217,26 @@ class GitJsonExporter @Inject constructor(
             alarmDao.getAlarms(taskId).sortedWith(compareBy({ it.time }, { it.type }, { it.repeat }, { it.interval })),
             Alarm.serializer()
         )
-        val geofences = encodeList(
-            locationDao.getGeofencesForTask(taskId).sortedWith(compareBy({ it.place.orEmpty() }, { it.isArrival }, { it.isDeparture })),
-            Geofence.serializer()
-        )
-        // Tags are linked by tagUid (TagData.remoteId UUID) across devices, never by name.
+        val geofenceRows = locationDao.getGeofencesForTask(taskId)
+            .sortedWith(compareBy({ it.place.orEmpty() }, { it.isArrival }, { it.isDeparture }))
+        val geofences = encodeList(geofenceRows, Geofence.serializer())
+        val taskPlaces = geofenceRows
+            .mapNotNull { it.place?.takeIf { uid -> uid.isNotBlank() } }
+            .distinct()
+            .mapNotNull { uid -> locationDao.getByUid(uid) }
+            .sortedBy { it.uid.orEmpty() }
+
+        // Tags are linked by tagUid (TagData.remoteId UUID) across devices, never by name. Full tag
+        // definitions are embedded too so a single task JSON is self-contained without tags/<uuid>.json.
+        val tagDataRows = tagDataDao.getTagDataForTask(taskId)
+            .mapNotNull { td -> td.remoteId?.takeIf { !Task.isUuidEmpty(it) }?.let { uid -> uid to td } }
+            .distinctBy { it.first }
+            .sortedBy { it.first }
         val tags = encodeList(
-            tagDataDao.getTagDataForTask(taskId)
-                .mapNotNull { td ->
-                    val uid = td.remoteId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    Tag(name = td.name, tagUid = uid)
-                }
-                .distinctBy { it.tagUid }
-                .sortedBy { it.tagUid.orEmpty() },
+            tagDataRows.map { (uid, td) -> Tag(name = td.name, tagUid = uid) },
             Tag.serializer()
         )
+        val tagDefinitions = encodeList(tagDataRows.map { it.second }, TagData.serializer())
         val comments = encodeList(
             userActivityDao.getComments(taskId).sortedWith(compareBy({ it.created ?: 0L }, { it.message.orEmpty() }, { it.remoteId.orEmpty() })),
             UserActivity.serializer()
@@ -235,14 +245,21 @@ class GitJsonExporter @Inject constructor(
             taskAttachmentDao.getAttachmentsForTask(taskId).sortedBy { it.attachmentUid },
             Attachment.serializer()
         )
+        val attachmentFiles = encodeList(
+            taskAttachmentDao.getAttachments(taskId).sortedBy { it.remoteId },
+            TaskAttachment.serializer()
+        )
 
         entries["alarms"] = alarms
         entries["geofences"] = geofences
+        entries["places"] = encodeList(taskPlaces, Place.serializer())
         entries["tags"] = tags
+        entries["tagDefinitions"] = tagDefinitions
         entries["comments"] = comments
         entries["attachments"] = attachments
+        entries["attachmentFiles"] = attachmentFiles
         val parentUuid = if (task.parent > 0L) taskDao.fetch(task.parent)?.uuid else null
-        if (!parentUuid.isNullOrBlank()) {
+        if (!parentUuid.isNullOrBlank() && !Task.isUuidEmpty(parentUuid)) {
             entries["parentUuid"] = JsonPrimitive(parentUuid)
         }
 

@@ -184,4 +184,50 @@ class GitPipelineJGitTest {
         }
         deviceB.close()
     }
+
+    @Test
+    fun `rebuild workspace removes stale files via normal commit and push without rewriting history for other devices`() {
+        val seed = createSeededRemote(tmp.newFolder("seed4"))
+        File(seed.repository.workTree, "tasks/stale.json").writeText("{\"old\":true}")
+        File(seed.repository.workTree, "tasks/keep.json").writeText("{\"v\":1}")
+        seed.commitAll("Seed", "add stale file")
+        val originUri = bareOrigin(tmp.newFolder("origin4.git"), seed)
+        seed.close()
+
+        val deviceB = cloneRepo(originUri, tmp.newFolder("deviceB4"))
+        val deviceA = cloneRepo(originUri, tmp.newFolder("deviceA4"))
+
+        deviceA.use { git ->
+            // Rebuild workspace: wipe all non-hidden entries (keep .git), re-export canonical local DB state
+            git.repository.workTree.listFiles()!!.filter { !it.name.startsWith(".") }.forEach { it.deleteRecursively() }
+            File(deviceA.repository.workTree, "tasks").mkdirs()
+            File(deviceA.repository.workTree, "tasks/keep.json").writeText("{\"v\":2,\"rebuilt\":true}")
+            File(deviceA.repository.workTree, "tasks/fresh.json").writeText("{\"fresh\":true}")
+            git.commitAll("A", "rebuild workspace from local database")
+            val rebuildHead = git.repository.resolve("HEAD").name
+
+            // Normal push (non-force) succeeds because rebuild committed on top of shared HEAD
+            val pushResults = git.push().setRemote("origin").call().toList()
+            assertTrue(pushResults.isNotEmpty() && pushResults.none { it.messages.contains("rejected", ignoreCase = true) })
+
+            // Merge with origin (up-to-date) -> preMergeHead..postHead diff contains ONLY remote-introduced changes (none)
+            git.fetch().setRemote("origin").call()
+            val remoteRef = git.repository.findRef("refs/remotes/origin/main")!!
+            git.merge().include(remoteRef.objectId).setStrategy(org.eclipse.jgit.merge.MergeStrategy.RESOLVE).call()
+            val postHead = git.repository.resolve("HEAD").name
+            assertEquals(rebuildHead, postHead) // no remote changes to apply back to local DB
+            assertEquals(emptyList<DiffEntry>(), git.treeDiff(rebuildHead, postHead))
+
+            assertFalse(File(deviceA.repository.workTree, "tasks/stale.json").exists())
+            assertTrue(File(deviceA.repository.workTree, "tasks/fresh.json").exists())
+        }
+
+        // Another device on the old base pulls normally (fast-forward / clean merge) and sees stale removal + fresh files
+        deviceB.use { git ->
+            git.pull().setRemote("origin").call()
+            assertFalse(File(deviceB.repository.workTree, "tasks/stale.json").exists())
+            assertTrue(File(deviceB.repository.workTree, "tasks/fresh.json").exists())
+            assertEquals("{\"v\":2,\"rebuilt\":true}", File(deviceB.repository.workTree, "tasks/keep.json").readText())
+        }
+    }
 }

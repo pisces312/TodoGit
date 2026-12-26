@@ -151,17 +151,34 @@ class GitSyncManager @Inject constructor(
      * merge with remote (native 3-way git merge), apply changed files from the merge into local DB,
      * and push.
      */
-    suspend fun syncToGit(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult {
+    suspend fun syncToGit(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult =
+        runWithPausedMirror { syncToGitLocked(onStep, rebuildWorkspace = false) }
+
+    /**
+     * Explicit "重建工作区" action from Git sync settings:
+     * 1. Clear old exported data in the local git working tree (Room DB and `.git` history are kept)
+     * 2. Re-export all tasks/lists/tags/places/meta from the local database into the clean workspace
+     * 3. Commit the resulting file additions/deletions and run the normal merge + DB apply + push flow.
+     *
+     * Discards unresolved merge-conflict state (the local DB is the source for the rebuilt files).
+     */
+    suspend fun rebuildWorkspaceAndSync(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult =
+        runWithPausedMirror { syncToGitLocked(onStep, rebuildWorkspace = true) }
+
+    private suspend fun runWithPausedMirror(block: suspend () -> GitSyncResult): GitSyncResult {
         gitWorkingTreeMirror.setPaused(true)
         try {
-            return gitRepoLock.withLock { syncToGitLocked(onStep) }
+            return gitRepoLock.withLock { block() }
         } finally {
             gitWorkingTreeMirror.setPaused(false)
         }
     }
 
     /** Runs under [GitRepoLock] with mirror paused. Never call [syncToGit] from inside here. */
-    private suspend fun syncToGitLocked(onStep: (GitSyncStep) -> Unit): GitSyncResult = withContext(Dispatchers.IO) {
+    private suspend fun syncToGitLocked(
+        onStep: (GitSyncStep) -> Unit,
+        rebuildWorkspace: Boolean = false,
+    ): GitSyncResult = withContext(Dispatchers.IO) {
         legacyOnStep = onStep
         val repoUrl = getRepoUrl()
         val branchName = getBranchName()
@@ -187,7 +204,7 @@ class GitSyncManager @Inject constructor(
             stepFail(msg)
             return@withContext GitSyncResult.Error(msg)
         }
-        if (conflictStore.hasConflicts) {
+        if (conflictStore.hasConflicts && !rebuildWorkspace) {
             val count = conflictStore.conflicts.size
             val msg = context.getString(R.string.git_sync_conflicts, count)
             tag().w("Sync paused: $count unresolved conflicts pending; resolve or abort them first")
@@ -230,28 +247,39 @@ class GitSyncManager @Inject constructor(
             val (pushedNewCommits, taskCount) = Git.open(repoDir).use { git ->
                 val targetRef = "refs/heads/$branchName"
 
-                // Clean stale merge lock left by a killed process (local commits/DB are untouched).
-                // Only reached when conflictStore has no pending conflicts (checked above).
-                if (File(git.repository.directory, Constants.MERGE_HEAD).exists()) {
-                    tag().w("Stale MERGE_HEAD found; resetting stale merge state before committing local files")
+                // Clean stale merge lock left by a killed process (or any in-progress merge when rebuilding workspace).
+                if (rebuildWorkspace || File(git.repository.directory, Constants.MERGE_HEAD).exists()) {
+                    tag().w("Resetting in-progress/stale merge state to HEAD (local DB and prior commits untouched)")
                     git.reset().setMode(ResetCommand.ResetType.HARD).setRef("HEAD").call()
+                    if (rebuildWorkspace) {
+                        conflictStore.clear()
+                    }
                     gitWorkingTreeMirror.clearCaches()
                 }
 
                 // 1. Pull (commit local working-tree modifications first, then native fetch + merge)
                 stepBegin(GitSyncStep.PULLING)
 
-                // Align working tree files with current DB edits before committing (never touches remote-only files)
-                gitWorkingTreeMirror.flushUnderLock()
-
-                if (git.repository.fullBranch != targetRef) {
-                    // Commit dirty working tree on current branch first so branch checkout cannot conflict
-                    commitWorkingTreeIfNeeded(git, authorName, authorEmail, "sync: local changes before branch switch")
-                    checkoutBranch(git)
-                    gitWorkingTreeMirror.flushUnderLock()
+                if (rebuildWorkspace) {
+                    if (git.repository.fullBranch != targetRef) {
+                        checkoutBranch(git)
+                    }
+                    // Wipe old non-hidden exported data and re-export everything from Room DB
+                    gitWorkingTreeMirror.rebuildWorkspaceUnderLock(repoDir)
                     commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
                 } else {
-                    commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
+                    // Align working tree files with current DB edits before committing (never touches remote-only files)
+                    gitWorkingTreeMirror.flushUnderLock()
+
+                    if (git.repository.fullBranch != targetRef) {
+                        // Commit dirty working tree on current branch first so branch checkout cannot conflict
+                        commitWorkingTreeIfNeeded(git, authorName, authorEmail, "sync: local changes before branch switch")
+                        checkoutBranch(git)
+                        gitWorkingTreeMirror.flushUnderLock()
+                        commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
+                    } else {
+                        commitWorkingTreeIfNeeded(git, authorName, authorEmail, null)
+                    }
                 }
 
                 val preMergeHead = git.repository.resolve("HEAD")?.name
@@ -274,7 +302,8 @@ class GitSyncManager @Inject constructor(
                         tag().i("Pull merge complete ($outcome), HEAD=${postHead?.abbreviate(7)?.name()}")
 
                         // 2. Apply changed files from this merge into local Room DB so UI sees remote changes
-                        val applySummary = applyMergedFilesToDb(git, preMergeHead, justCloned || !hadPersistedLedger)
+                        val forceInitialReconcile = !rebuildWorkspace && (justCloned || !hadPersistedLedger)
+                        val applySummary = applyMergedFilesToDb(git, preMergeHead, forceInitialReconcile)
                         refreshBroadcaster.broadcastRefresh()
                         stepSuccess(applySummary)
                     }

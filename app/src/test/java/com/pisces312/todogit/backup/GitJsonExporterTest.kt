@@ -52,6 +52,18 @@ class GitJsonExporterTest {
         taskListMetadataDao = taskListMetadataDao,
     )
 
+    @org.junit.Before
+    fun stubDefaultEmptyLists() = kotlinx.coroutines.test.runTest {
+        // Mockito suspend methods have bytecode return type Object -> unstubbed List methods return null
+        whenever(caldavDao.getTasks(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(alarmDao.getAlarms(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(locationDao.getGeofencesForTask(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(tagDataDao.getTagDataForTask(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(userActivityDao.getComments(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(taskAttachmentDao.getAttachmentsForTask(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+        whenever(taskAttachmentDao.getAttachments(org.mockito.kotlin.any<Long>())).thenReturn(emptyList())
+    }
+
     private suspend fun stubActiveChildren(
         task: Task,
         tags: List<TagData> = listOf(

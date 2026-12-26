@@ -462,6 +462,9 @@ File %1$s contained %2$s.\n\n
   <string name="git_sync_last">Last sync: %s</string>
   <string name="git_sync_view_json">View exported files</string>
   <string name="git_sync_no_json">No exported files yet. Sync first.</string>
+  <string name="git_sync_rebuild_workspace">Rebuild workspace and sync</string>
+  <string name="git_sync_rebuild_workspace_summary">Clear old exported files, re-export all local data and push to remote</string>
+  <string name="git_sync_rebuild_workspace_confirm">This will clear old exported files in the local Git workspace (tasks in the app database are NOT deleted), re-export everything from current app data, and sync to the remote repository. Unresolved merge conflicts will be discarded. Continue?</string>
   <string name="git_sync_reset">Reset local repo</string>
   <string name="git_sync_reset_confirm">This will delete the local Git repository. Next sync will re-clone from remote. Continue?</string>
   <string name="git_sync_step_cloning">Cloning repository…</string>

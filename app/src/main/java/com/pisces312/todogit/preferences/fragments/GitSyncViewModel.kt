@@ -120,6 +120,14 @@ class GitSyncViewModel @Inject constructor(
     }
 
     fun syncNow() {
+        runSyncWithLogs { onStep -> gitSyncManager.syncToGit(onStep) }
+    }
+
+    fun rebuildWorkspace() {
+        runSyncWithLogs { onStep -> gitSyncManager.rebuildWorkspaceAndSync(onStep) }
+    }
+
+    private fun runSyncWithLogs(action: suspend ((GitSyncStep) -> Unit) -> GitSyncResult) {
         if (syncStep != GitSyncStep.IDLE) return
         viewModelScope.launch {
             syncStep = GitSyncStep.PULLING
@@ -132,7 +140,7 @@ class GitSyncViewModel @Inject constructor(
                 }
             }
             try {
-                val result = gitSyncManager.syncToGit { step ->
+                val result = action { step ->
                     syncStep = step
                 }
                 syncResult = result

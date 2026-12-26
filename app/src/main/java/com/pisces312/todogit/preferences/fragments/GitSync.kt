@@ -75,6 +75,7 @@ class GitSync : Fragment() {
                     startActivity(Intent(requireContext(), GitConflictsActivity::class.java))
                 },
                 onViewJson = { showJsonViewer() },
+                onRebuildWorkspace = { confirmRebuildWorkspace() },
                 onResetRepo = { confirmResetRepo() },
                 onClearResult = { viewModel.clearSyncResult() },
                 onToggleLogExpanded = { viewModel.toggleLogExpanded() },
@@ -136,6 +137,17 @@ class GitSync : Fragment() {
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("tasks.json", jsonContent))
                 context?.toast("Copied to clipboard")
             }
+            .show()
+    }
+
+    private fun confirmRebuildWorkspace() {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.git_sync_rebuild_workspace)
+            .setMessage(R.string.git_sync_rebuild_workspace_confirm)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                viewModel.rebuildWorkspace()
+            }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 

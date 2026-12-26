@@ -7,7 +7,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import com.pisces312.todogit.data.UUIDHelper
 import com.pisces312.todogit.data.db.Database
-import com.pisces312.todogit.data.getLocalList
 import com.pisces312.todogit.data.getOrCreateLocalAccount
 import com.pisces312.todogit.data.dao.AlarmDao
 import com.pisces312.todogit.data.dao.CaldavDao
@@ -20,9 +19,11 @@ import com.pisces312.todogit.data.dao.UserActivityDao
 import com.pisces312.todogit.data.entity.Attachment
 import com.pisces312.todogit.data.entity.CaldavCalendar
 import com.pisces312.todogit.data.entity.CaldavTask
+import com.pisces312.todogit.data.entity.Place
 import com.pisces312.todogit.data.entity.Tag
 import com.pisces312.todogit.data.entity.TagData
 import com.pisces312.todogit.data.entity.Task
+import com.pisces312.todogit.data.entity.TaskAttachment
 import com.pisces312.todogit.service.TaskDeleter
 import timber.log.Timber
 import javax.inject.Inject
@@ -90,24 +91,25 @@ class GitTaskImporter @Inject constructor(
                     .mapNotNull { candidate -> candidate?.trim()?.takeIf { !Task.isUuidEmpty(it) } }
                     .firstOrNull()
                     ?: UUIDHelper.newUUID()
+                // Strictly match by UUID only (never by title/name). A uuid never seen locally is a new task.
                 val existing = taskDao.fetch(uuid)
                 if (skipIfLocalNewer && existing != null && existing.modificationDate >= remoteTask.modificationDate) {
                     return@immediateTransaction false
                 }
 
-                // Tombstone: soft-delete locally while keeping exact remote timestamps.
-                // Tasks never seen locally are not materialized as tombstone rows.
+                // Tombstone JSON carries the full task object + listUuid: apply it verbatim so that
+                // re-exporting from local DB produces byte-identical JSON (no modify/modify tombstone conflicts).
                 if (remoteTask.deletionDate > 0L) {
                     if (existing == null) return@immediateTransaction false
-                    val tomb = existing.copy(
+                    val tomb = remoteTask.copy(
                         id = existing.id,
                         remoteId = uuid,
-                        deletionDate = remoteTask.deletionDate,
-                        modificationDate = remoteTask.modificationDate,
+                        parent = existing.parent,
                     )
                     tomb.suppressRefresh()
                     tomb.suppressSync()
                     taskDao.update(tomb, original = existing, updateTimestamp = false, markDirty = false)
+                    applyListLink(existing.id, backup.listUuid?.takeIf { it.isNotBlank() }, backup.caldavTasks)
                     tag().d("Applied remote tombstone for $uuid")
                     return@immediateTransaction true
                 }
@@ -115,7 +117,7 @@ class GitTaskImporter @Inject constructor(
                 val resolvedParentId = backup.parentUuid
                     ?.takeIf { !Task.isUuidEmpty(it) }
                     ?.let { parentUuid -> taskDao.fetch(parentUuid)?.id }
-                    ?: existing?.parent ?: 0L
+                    ?: 0L
 
                 val taskId: Long
                 if (existing != null) {
@@ -129,21 +131,23 @@ class GitTaskImporter @Inject constructor(
                         id = Task.NO_ID,
                         remoteId = uuid,
                         parent = resolvedParentId,
-                        creationDate = if (remoteTask.creationDate > 0L) remoteTask.creationDate else remoteTask.modificationDate,
-                        modificationDate = if (remoteTask.modificationDate > 0L) remoteTask.modificationDate else remoteTask.creationDate,
                     )
                     toSave.suppressRefresh()
                     toSave.suppressSync()
-                    taskId = taskDao.createNew(toSave)
+                    // Insert directly (id = NO_ID, valid remoteId already set) to preserve exact remote
+                    // creationDate/modificationDate; taskDao.createNew would replace creationDate == 0 with now.
+                    taskId = taskDao.insert(toSave)
                 }
 
-                // Maintain task <-> list link in caldav_tasks
+                // Maintain task <-> list link in caldav_tasks (exact listUuid round-trip)
                 val rawListUuid = backup.listUuid?.takeIf { it.isNotBlank() }
-                    ?: backup.caldavTasks?.firstOrNull { !it.isDeleted() }?.calendar
-                val targetListUuid = rawListUuid?.let { caldavDao.getCalendarByUuid(it)?.uuid }
-                    ?: fallbackLocalListUuid()
-                if (!targetListUuid.isNullOrBlank()) {
-                    ensureListLink(taskId, targetListUuid, backup.caldavTasks)
+                    ?: backup.caldavTasks?.firstOrNull { !it.isDeleted() }?.calendar?.takeIf { it.isNotBlank() }
+                applyListLink(taskId, rawListUuid, backup.caldavTasks)
+
+                // Full tag definitions embedded in the task file are applied first so tag name/color/icon
+                // are complete even if tags/<uuid>.json was not imported separately.
+                backup.tagDefinitions.orEmpty().forEach { td ->
+                    upsertTagDefinition(td)
                 }
 
                 // Replace child collections cleanly
@@ -188,10 +192,17 @@ class GitTaskImporter @Inject constructor(
                 }
                 if (desiredTags.isNotEmpty()) {
                     tagDao.insert(
-                        desiredTags.map { (uid, name) ->
-                            Tag(task = taskId, taskUid = uuid, name = name, tagUid = uid)
+                        desiredTags.keys.map { uid ->
+                            // tags.name mirrors tagdata.name so re-export matches byte-for-byte
+                            val tagName = tagDataDao.getByUuid(uid)?.name.orEmpty()
+                            Tag(task = taskId, taskUid = uuid, name = tagName, tagUid = uid)
                         }
                     )
+                }
+
+                // Place definitions referenced by geofences (embedded for self-containment)
+                backup.places.orEmpty().forEach { place ->
+                    upsertPlace(place)
                 }
 
                 val existingGeo = locationDao.getGeofencesForTask(taskId)
@@ -203,20 +214,37 @@ class GitTaskImporter @Inject constructor(
                 val existingComments = userActivityDao.getComments(taskId)
                 existingComments.forEach { userActivityDao.delete(it) }
                 backup.comments.orEmpty().forEach { comment ->
-                    userActivityDao.createNew(comment.copy(id = null, targetId = uuid))
+                    // Direct insert preserves `created` verbatim (createNew would replace created == 0L with now)
+                    userActivityDao.insert(
+                        comment.copy(
+                            id = null,
+                            targetId = uuid,
+                            remoteId = comment.remoteId?.trim()?.takeIf { !Task.isUuidEmpty(it) } ?: UUIDHelper.newUUID(),
+                        )
+                    )
                 }
 
-                // Attachment metadata links (only for files already present locally)
+                // Attachment file records + link metadata (embedded so a single JSON is self-contained)
+                val desiredFileUuids = LinkedHashSet<String>()
+                backup.attachmentFiles.orEmpty().forEach { tf ->
+                    val fileUuid = tf.remoteId.trim().takeIf { !Task.isUuidEmpty(it) } ?: return@forEach
+                    upsertAttachmentFile(tf.copy(remoteId = fileUuid))
+                    desiredFileUuids.add(fileUuid)
+                }
+                backup.attachments.orEmpty().forEach { att ->
+                    val fileUuid = att.attachmentUid.trim().takeIf { it.isNotEmpty() }
+                    if (fileUuid != null) desiredFileUuids.add(fileUuid)
+                }
                 val currentLinks = taskAttachmentDao.getAttachmentsForTask(taskId)
                 if (currentLinks.isNotEmpty()) {
                     taskAttachmentDao.delete(taskId, currentLinks.map { it.attachmentUid })
                 }
-                val newLinks = backup.attachments.orEmpty().mapNotNull { att ->
-                    val file = taskAttachmentDao.getAttachment(att.attachmentUid)
+                val newLinks = desiredFileUuids.mapNotNull { fileUuid ->
+                    val file = taskAttachmentDao.getAttachment(fileUuid)
                     file?.id?.let { fid ->
-                        Attachment(task = taskId, fileId = fid, attachmentUid = att.attachmentUid)
+                        Attachment(task = taskId, fileId = fid, attachmentUid = fileUuid)
                     }
-                }
+                }.distinctBy { it.attachmentUid }
                 if (newLinks.isNotEmpty()) taskAttachmentDao.insert(newLinks)
 
                 tag().d("Applied remote task $uuid (local id=$taskId)")
@@ -224,11 +252,14 @@ class GitTaskImporter @Inject constructor(
             }
         }
 
-    private suspend fun fallbackLocalListUuid(): String? = try {
-        caldavDao.getLocalList().uuid
-    } catch (e: Exception) {
-        tag().w(e, "Failed to resolve fallback local list")
-        null
+    /** Set the task's list membership to exactly `listUuid`, or clear links when null (exact JSON round-trip). */
+    private suspend fun applyListLink(taskId: Long, listUuid: String?, caldavTasks: List<CaldavTask>?) {
+        if (listUuid != null) {
+            ensureListLink(taskId, listUuid, caldavTasks)
+        } else {
+            val allLinks = caldavDao.getTasks(taskId)
+            if (allLinks.isNotEmpty()) caldavDao.delete(allLinks)
+        }
     }
 
     private suspend fun ensureListLink(taskId: Long, listUuid: String, caldavTasks: List<CaldavTask>?) {
@@ -330,8 +361,9 @@ class GitTaskImporter @Inject constructor(
      * Must be called inside a Room writer transaction.
      */
     private suspend fun upsertTagDefinition(incoming: TagData): TagData? {
-        val uuid = incoming.remoteId?.takeIf { !Task.isUuidEmpty(it) } ?: return null
-        val name = incoming.name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val uuid = incoming.remoteId?.trim()?.takeIf { !Task.isUuidEmpty(it) } ?: return null
+        val rawName = incoming.name?.takeIf { it.isNotBlank() } ?: return null
+        val name = rawName
         val clean = incoming.copy(id = null, remoteId = uuid, name = name)
         val gitMirrorDao = database.gitMirrorDao()
 
@@ -377,6 +409,48 @@ class GitTaskImporter @Inject constructor(
         // Case C: brand new UUID, no name clash -> insert storing exact remoteId UUID.
         tagDataDao.insert(clean)
         return tagDataDao.getByUuid(uuid)
+    }
+
+    /** Import a places/<uid>.json into local DB preserving its `uid` and all serialized fields. */
+    suspend fun importPlaceFile(content: String): Boolean = withContext(Dispatchers.IO) {
+        val place = try {
+            lenientJson.decodeFromString(Place.serializer(), content)
+        } catch (e: Exception) {
+            tag().e(e, "Failed to parse place file")
+            return@withContext false
+        }
+        database.useWriterConnection { transactor ->
+            transactor.immediateTransaction {
+                upsertPlace(place)
+            }
+        }
+        true
+    }
+
+    private suspend fun upsertPlace(incoming: Place): Place? {
+        val uid = incoming.uid?.trim()?.takeIf { !Task.isUuidEmpty(it) } ?: return null
+        val existing = locationDao.getByUid(uid)
+        return if (existing != null) {
+            val updated = incoming.copy(id = existing.id, uid = uid)
+            locationDao.update(updated)
+            updated
+        } else {
+            val fresh = incoming.copy(id = 0L, uid = uid)
+            locationDao.insert(fresh)
+            fresh
+        }
+    }
+
+    private suspend fun upsertAttachmentFile(incoming: TaskAttachment) {
+        val existing = taskAttachmentDao.getAttachment(incoming.remoteId)
+        if (existing != null) {
+            if (existing.name != incoming.name || existing.uri != incoming.uri) {
+                taskAttachmentDao.update(incoming.copy(id = existing.id))
+            }
+        } else {
+            // Use explicit update-or-insert (not REPLACE on PK) so existing FK links are never cascade-deleted
+            taskAttachmentDao.insert(incoming.copy(id = null))
+        }
     }
 
     /** Remove a tag definition by UUID (remote tags/<uuid>.json deleted); unlinks tag from tasks via tagDataDao. */

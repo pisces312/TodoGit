@@ -369,7 +369,8 @@ data class Task @OptIn(ExperimentalSerializationApi::class) constructor(
                 ?.replace(INVALID_COUNT, "") // ical4j adds COUNT=-1 if there is an UNTIL value
 
         fun isUuidEmpty(uuid: String?): Boolean {
-            return NO_UUID == uuid || uuid.isNullOrEmpty()
+            val trimmed = uuid?.trim()
+            return trimmed.isNullOrEmpty() || NO_UUID == trimmed
         }
     }
 }

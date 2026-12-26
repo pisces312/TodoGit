@@ -34,7 +34,11 @@ interface GitMirrorDao {
     @Query("SELECT task AS localId, (time || ':' || type || ':' || repeat || ':' || `interval`) AS sig FROM alarms")
     suspend fun alarmStamps(): List<GitChildStamp>
 
-    @Query("SELECT task AS localId, (COALESCE(tag_uid, '') || ':' || COALESCE(name, '')) AS sig FROM tags")
+    @Query(
+        "SELECT t.task AS localId, (td.remoteId || ':' || COALESCE(td.name, '') || ':' || COALESCE(td.color, 0) || ':' || " +
+            "COALESCE(td.tagOrdering, '') || ':' || COALESCE(td.td_icon, '') || ':' || td.td_order) AS sig " +
+            "FROM tags t INNER JOIN tagdata td ON td.remoteId = t.tag_uid"
+    )
     suspend fun tagStamps(): List<GitChildStamp>
 
     /** Re-point tag cross-refs from one tag UUID to another (used when unifying independently created tags). */
@@ -45,13 +49,23 @@ interface GitMirrorDao {
     @Query("DELETE FROM tagdata WHERE _id = :id")
     suspend fun deleteTagDataRowById(id: Long)
 
-    @Query("SELECT task AS localId, (COALESCE(place, '') || ':' || arrival || ':' || departure) AS sig FROM geofences")
+    @Query(
+        "SELECT g.task AS localId, (COALESCE(g.place, '') || ':' || g.arrival || ':' || g.departure || ':' || " +
+            "COALESCE(p.name, '') || ':' || COALESCE(p.address, '') || ':' || COALESCE(p.phone, '') || ':' || " +
+            "COALESCE(p.url, '') || ':' || COALESCE(p.latitude, 0) || ':' || COALESCE(p.longitude, 0) || ':' || " +
+            "COALESCE(p.place_color, 0) || ':' || COALESCE(p.place_icon, '') || ':' || " +
+            "COALESCE(p.place_order, 0) || ':' || COALESCE(p.radius, 0)) AS sig " +
+            "FROM geofences g LEFT JOIN places p ON p.uid = g.place"
+    )
     suspend fun geofenceStamps(): List<GitChildStamp>
 
     @Query("SELECT cd_task AS localId, (COALESCE(cd_calendar, '') || ':' || cd_deleted) AS sig FROM caldav_tasks")
     suspend fun caldavTaskStamps(): List<GitChildStamp>
 
-    @Query("SELECT task AS localId, file_uuid AS sig FROM attachment")
+    @Query(
+        "SELECT a.task AS localId, (a.file_uuid || ':' || COALESCE(f.filename, '') || ':' || COALESCE(f.uri, '')) AS sig " +
+            "FROM attachment a LEFT JOIN attachment_file f ON f.file_uuid = a.file_uuid"
+    )
     suspend fun attachmentStamps(): List<GitChildStamp>
 
     @Query("SELECT target_id AS uuid, (COALESCE(remoteId, '') || ':' || COALESCE(message, '') || ':' || COALESCE(picture, '') || ':' || COALESCE(created_at, 0)) AS sig FROM userActivity")

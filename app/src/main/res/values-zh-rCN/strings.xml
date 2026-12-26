@@ -453,6 +453,9 @@
     <string name="git_conflicts_view">查看内容</string>
     <string name="git_conflicts_hide">收起内容</string>
     <string name="git_conflicts_review">处理</string>
+    <string name="git_sync_rebuild_workspace">重建工作区并同步</string>
+    <string name="git_sync_rebuild_workspace_summary">清除旧导出文件，按本机数据重新全量导出并推送到远端</string>
+    <string name="git_sync_rebuild_workspace_confirm">将清空本地 Git 工作区的旧导出文件（不会删除应用数据库中的任务），按当前应用数据重新全量导出，并立即同步到远程仓库。未解决的合并冲突状态也会被清除。确定继续？</string>
     <string name="git_sync_step_cloning">正在克隆仓库…</string>
     <string name="git_sync_step_pulling">正在拉取远端改动…</string>
     <string name="git_sync_step_exporting">正在更新任务文件…</string>

@@ -68,6 +68,7 @@ fun GitSyncScreen(
     onSyncNow: () -> Unit,
     onResolveConflicts: () -> Unit,
     onViewJson: () -> Unit,
+    onRebuildWorkspace: () -> Unit,
     onResetRepo: () -> Unit,
     onClearResult: () -> Unit,
     onToggleLogExpanded: () -> Unit,
@@ -198,6 +199,18 @@ fun GitSyncScreen(
                         icon = TasksIcons.VISIBILITY,
                         enabled = syncStep == GitSyncStep.IDLE,
                         onClick = onViewJson,
+                    )
+                }
+                SettingsItemCard(position = CardPosition.Middle) {
+                    PreferenceRow(
+                        title = if (syncStep != GitSyncStep.IDLE) {
+                            stringResource(syncStep.toLabelRes())
+                        } else {
+                            stringResource(R.string.git_sync_rebuild_workspace)
+                        },
+                        summary = stringResource(R.string.git_sync_rebuild_workspace_summary),
+                        enabled = syncStep == GitSyncStep.IDLE,
+                        onClick = onRebuildWorkspace,
                     )
                 }
                 SettingsItemCard(position = CardPosition.Last) {
