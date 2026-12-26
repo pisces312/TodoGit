@@ -460,8 +460,8 @@ File %1$s contained %2$s.\n\n
   <string name="git_sync_error">Sync failed: %s</string>
   <string name="git_sync_last_never">Never synced</string>
   <string name="git_sync_last">Last sync: %s</string>
-  <string name="git_sync_view_json">View JSON</string>
-  <string name="git_sync_no_json">No JSON file yet. Sync first.</string>
+  <string name="git_sync_view_json">View exported files</string>
+  <string name="git_sync_no_json">No exported files yet. Sync first.</string>
   <string name="git_sync_reset">Reset local repo</string>
   <string name="git_sync_reset_confirm">This will delete the local Git repository. Next sync will re-clone from remote. Continue?</string>
   <string name="git_sync_step_cloning">Cloning repository…</string>
@@ -472,4 +472,21 @@ File %1$s contained %2$s.\n\n
   <string name="git_sync_logs">Sync Logs</string>
   <string name="git_sync_logs_clear">Clear logs</string>
   <string name="git_sync_logs_empty">No logs yet</string>
+  <string name="git_sync_retry">Retry</string>
+  <string name="git_sync_conflicts">Sync found %d conflicts</string>
+  <string name="git_conflicts_title">Resolve conflicts</string>
+  <string name="git_conflicts_subtitle">%d files were changed on both this device and the remote. Choose which version to keep for each.</string>
+  <string name="git_conflicts_type_content">Modified on both sides</string>
+  <string name="git_conflicts_type_delete_modify">Deleted on one side, modified on the other</string>
+  <string name="git_conflicts_local">Keep local</string>
+  <string name="git_conflicts_remote">Keep remote</string>
+  <string name="git_conflicts_deleted">deleted</string>
+  <string name="git_conflicts_all_local">All local</string>
+  <string name="git_conflicts_all_remote">All remote</string>
+  <string name="git_conflicts_apply">Apply</string>
+  <string name="git_conflicts_abort">Discard merge</string>
+  <string name="git_conflicts_abort_confirm">This discards the pending merge and resets to the state before it. Local unpushed commits are lost. Continue?</string>
+  <string name="git_conflicts_view">View contents</string>
+  <string name="git_conflicts_hide">Hide contents</string>
+  <string name="git_conflicts_review">Review</string>
 </resources>

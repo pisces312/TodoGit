@@ -56,6 +56,7 @@ ABI splits、环境变量签名。**2026-11-21 决策：不再接收上游修改
 | 合并上游（历史归档，不再适用） | [`docs/upstream-merge-conventions.md`](docs/upstream-merge-conventions.md) |
 | 最近一次合并记录（历史） | [`docs/upstream-sync-2026-11-11.md`](docs/upstream-sync-2026-11-11.md) |
 | Git 同步设计 | [`docs/git-sync-design.md`](docs/git-sync-design.md) |
+| **Git 同步 v2 方案（下拉刷新接线/一任务一文件/冲突处理/历史压缩）** | `D:\workspace\design\TodoGit\git-sync-v2-plan.md`（仓库外，2026-12-26） |
 | 设置导入导出设计 | [`docs/settings-export-import-design.md`](docs/settings-export-import-design.md) |
 | 标题原地编辑 / 子任务标题原地编辑 | [`docs/inline-task-title-editing-design.md`](docs/inline-task-title-editing-design.md) |
 | 列表页快捷添加子任务入口 | [`docs/subtask-quick-add-design.md`](docs/subtask-quick-add-design.md) |

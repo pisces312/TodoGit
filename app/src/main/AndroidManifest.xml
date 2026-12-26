@@ -427,6 +427,8 @@
 
     <activity android:name=".activities.FilterSettingsActivity"/>
 
+    <activity android:name=".backup.GitConflictsActivity" />
+
     <activity
       android:name=".caldav.CaldavSignInActivity"
       android:theme="@style/Tasks"/>

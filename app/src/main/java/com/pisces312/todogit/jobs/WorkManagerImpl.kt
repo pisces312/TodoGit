@@ -21,6 +21,7 @@ import androidx.work.workDataOf
 import com.todoroo.andlib.utility.AndroidUtilities.atLeastS
 import com.pisces312.todogit.BuildConfig
 import com.pisces312.todogit.R
+import com.pisces312.todogit.backup.GitSyncManager
 import com.pisces312.todogit.data.OpenTaskDao
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.entity.CaldavAccount
@@ -35,6 +36,7 @@ import com.pisces312.todogit.jobs.WorkManager.Companion.TAG_BACKUP
 import com.pisces312.todogit.jobs.WorkManager.Companion.TAG_NOTIFICATIONS
 import com.pisces312.todogit.jobs.WorkManager.Companion.TAG_REFRESH
 import com.pisces312.todogit.jobs.WorkManager.Companion.TAG_REMOTE_CONFIG
+import com.pisces312.todogit.jobs.WorkManager.Companion.TAG_SYNC
 import com.pisces312.todogit.jobs.WorkManager.Companion.TAG_UPDATE_PURCHASES
 import com.pisces312.todogit.notifications.Throttle
 import com.pisces312.todogit.preferences.Preferences
@@ -44,6 +46,7 @@ import com.pisces312.todogit.time.printTimestamp
 import timber.log.Timber
 import java.util.Random
 import java.util.concurrent.TimeUnit
+import javax.inject.Provider
 import kotlin.math.max
 
 class WorkManagerImpl(
@@ -52,6 +55,9 @@ class WorkManagerImpl(
     private val tasksPreferences: TasksPreferences,
     private val caldavDao: CaldavDao,
     private val openTaskDao: OpenTaskDao,
+    // Provider breaks the Dagger cycle:
+    // NotificationManager → TaskCleanup → TaskDeleter → GitTaskImporter → GitSyncManager → WorkManager
+    private val gitSyncManager: Provider<GitSyncManager>,
 ): WorkManager {
     private val throttle = Throttle(200, 60000, "WORK")
     private val alarmManager: AlarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -68,7 +74,21 @@ class WorkManagerImpl(
 
     override suspend fun startEnqueuedSync() = Unit
 
-    override suspend fun sync(source: SyncSource) = Unit
+    override suspend fun sync(source: SyncSource) {
+        if (!gitSyncManager.get().isEnabled) {
+            return
+        }
+        enqueue(
+            workManager.beginUniqueWork(
+                TAG_SYNC,
+                REPLACE,
+                OneTimeWorkRequest.Builder(GitSyncWorker::class.java)
+                    .setInputData(GitSyncWorker.EXTRA_SOURCE to source.name)
+                    .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    .build()
+            )
+        )
+    }
 
     override fun updateBackgroundSync() = Unit
 

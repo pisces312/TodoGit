@@ -55,6 +55,7 @@ fun GitSyncScreen(
     lastSyncSummary: String,
     syncStep: GitSyncStep,
     syncResult: GitSyncResult?,
+    hasConflicts: Boolean,
     logEntries: List<GitSyncLogCollector.LogEntry>,
     isLogExpanded: Boolean,
     onEnabledChanged: (Boolean) -> Unit,
@@ -65,6 +66,7 @@ fun GitSyncScreen(
     onSelectSshKey: () -> Unit,
     onDeleteSshKey: () -> Unit,
     onSyncNow: () -> Unit,
+    onResolveConflicts: () -> Unit,
     onViewJson: () -> Unit,
     onResetRepo: () -> Unit,
     onClearResult: () -> Unit,
@@ -180,6 +182,16 @@ fun GitSyncScreen(
                         onClick = onSyncNow,
                     )
                 }
+                if (hasConflicts) {
+                    SettingsItemCard(position = CardPosition.Middle) {
+                        PreferenceRow(
+                            title = stringResource(R.string.git_conflicts_title),
+                            summary = stringResource(R.string.git_conflicts_review),
+                            enabled = syncStep == GitSyncStep.IDLE,
+                            onClick = onResolveConflicts,
+                        )
+                    }
+                }
                 SettingsItemCard(position = CardPosition.Middle) {
                     PreferenceRow(
                         title = stringResource(R.string.git_sync_view_json),
@@ -203,11 +215,13 @@ fun GitSyncScreen(
                 val message = when (result) {
                     is GitSyncResult.Success -> stringResource(R.string.git_sync_success, result.taskCount)
                     is GitSyncResult.NoChanges -> stringResource(R.string.git_sync_no_changes)
+                    is GitSyncResult.Conflicts -> stringResource(R.string.git_sync_conflicts, result.conflictCount)
                     is GitSyncResult.Error -> stringResource(R.string.git_sync_error, result.message)
                 }
                 val color = when (result) {
                     is GitSyncResult.Success -> MaterialTheme.colorScheme.primary
                     is GitSyncResult.NoChanges -> MaterialTheme.colorScheme.primary
+                    is GitSyncResult.Conflicts -> MaterialTheme.colorScheme.error
                     is GitSyncResult.Error -> MaterialTheme.colorScheme.error
                 }
                 Text(

@@ -8,7 +8,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
-import com.pisces312.todogit.BuildConfig
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import com.pisces312.todogit.caldav.VtodoCache
 import com.pisces312.todogit.data.dao.AlarmDao
 import com.pisces312.todogit.data.dao.CaldavDao
@@ -40,14 +42,25 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Git-diff friendly JSON exporter for tasks data.
+ * Git-diff friendly JSON exporter, v2 directory layout (one file per entity):
  *
- * Key differences from TasksJsonExporter:
- * - Pretty-print output (2-space indent) for readable git diffs
- * - Deterministic ordering: tasks sorted by UUID, keys sorted alphabetically
- * - No timestamp field (avoids noise in diffs)
- * - Fixed filename (tasks.json) so git tracks modifications, not new files
- * - Outputs directly to the git repo working directory
+ * ```
+ * meta/manifest.json            format version + epoch (epoch reserved for history compaction)
+ * meta/filters.json             saved filters (local auto ids, kept as one collection file)
+ * meta/task-list-metadata.json  per-list metadata (composite keys, collection file)
+ * meta/task-attachments.json    task↔attachment link table (collection file)
+ * tasks/<uuid>.json             one file per task, embeds its alarms, geofences, tag refs,
+ *                               comments, attachment metadata, vtodo and caldavTasks
+ * lists/<uuid>.json             task lists (CaldavCalendar)
+ * tags/<remoteId>.json          tag definitions
+ * places/<uid>.json             places
+ * accounts/<uuid>.json          accounts (credentials are @Transient, never exported)
+ * ```
+ *
+ * Properties:
+ * - Deterministic: filename is the entity's stable id, keys sorted, no timestamps,
+ *   so changing one task touches exactly one file and deletions are file removals.
+ * - The legacy single `tasks.json` (v1) is deleted on export.
  *
  * Uses JsonElement builders instead of Map<String, Any?> to avoid
  * kotlinx.serialization runtime errors (Any? is not serializable).
@@ -72,15 +85,10 @@ class GitJsonExporter @Inject constructor(
         ignoreUnknownKeys = true
     }
 
-    private val compactJson = Json {
-        ignoreUnknownKeys = true
-    }
-
     private fun tag() = Timber.tag("GitJsonExporter")
 
     /**
-     * Export all tasks data to the git repo working directory.
-     * Output file: repoDir/tasks.json
+     * Export all tasks data to the git repo working directory (v2 layout).
      *
      * @return the number of tasks exported
      */
@@ -101,61 +109,72 @@ class GitJsonExporter @Inject constructor(
             }
         }.sortedBy { it.uuid }
 
-        // Pre-fetch all data (suspend calls must happen outside buildJsonObject)
-        val places = encodeList(locationDao.getPlaces(), Place.serializer())
-        val tags = encodeList(tagDataDao.getAll().sortedBy { it.remoteId }, TagData.serializer())
-        val filters = encodeList(filterDao.getFilters().sortedBy { it.title }, Filter.serializer())
-        val caldavAccounts = encodeList(caldavDao.getAccounts().sortedBy { it.uuid }, CaldavAccount.serializer())
-        val caldavCalendars = encodeList(caldavDao.getCalendars().sortedBy { it.uuid }, CaldavCalendar.serializer())
-        val taskListMetadata = encodeList(taskListMetadataDao.getAll(), TaskListMetadata.serializer())
-        val taskAttachments = encodeList(taskAttachmentDao.getAttachments(), TaskAttachment.serializer())
+        // Clean per-entity directories; stale files of deleted entities disappear this way.
+        // git add -A stages the removals, identical content produces no diff.
+        val tasksDir = File(repoDir, TASKS_DIR).freshDir()
+        val listsDir = File(repoDir, LISTS_DIR).freshDir()
+        val tagsDir = File(repoDir, TAGS_DIR).freshDir()
+        val placesDir = File(repoDir, PLACES_DIR).freshDir()
+        val accountsDir = File(repoDir, ACCOUNTS_DIR).freshDir()
+        val metaDir = File(repoDir, META_DIR).apply { mkdirs() }
 
-        // Build output with tasks on individual lines (git-diff friendly)
-        val sb = StringBuilder()
-        sb.append("{\n")
-        sb.append("  \"version\": ${BuildConfig.VERSION_CODE},\n")
-
-        // Tasks array: each task on its own compact line
-        sb.append("  \"tasks\": [\n")
-        allTasks.forEachIndexed { index, task ->
+        // One file per task
+        allTasks.forEach { task ->
             try {
                 val taskObj = buildTaskBackup(task)
-                val compactLine = compactJson.encodeToString(JsonObject.serializer(), taskObj)
-                if (index < allTasks.size - 1) {
-                    sb.append("    $compactLine,\n")
-                } else {
-                    sb.append("    $compactLine\n")
-                }
+                File(tasksDir, "${sanitize(task.uuid)}.json")
+                    .writeText(gitJson.encodeToString(JsonObject.serializer(), taskObj))
             } catch (e: Exception) {
                 tag().e(e, "Failed to export task ${task.id}")
             }
         }
-        sb.append("  ],\n")
 
-        // Other sections as compact JSON arrays
-        val otherSections = listOf(
-            "places" to places,
-            "tags" to tags,
-            "filters" to filters,
-            "caldavAccounts" to caldavAccounts,
-            "caldavCalendars" to caldavCalendars,
-            "taskListMetadata" to taskListMetadata,
-            "taskAttachments" to taskAttachments,
-        )
-        otherSections.forEachIndexed { index, (key, value) ->
-            val compactValue = compactJson.encodeToString(JsonArray.serializer(), value)
-            if (index < otherSections.size - 1) {
-                sb.append("  \"$key\": $compactValue,\n")
-            } else {
-                sb.append("  \"$key\": $compactValue\n")
-            }
+        // One file per list / tag / place / account
+        caldavDao.getCalendars().sortedBy { it.uuid }.forEach { calendar ->
+            writeEntity(listsDir, sanitize(calendar.uuid ?: "list-${calendar.id}"),
+                CaldavCalendar.serializer(), calendar)
         }
-        sb.append("}\n")
+        tagDataDao.getAll().sortedBy { it.remoteId }.forEach { tagData ->
+            writeEntity(tagsDir, sanitize(tagData.remoteId ?: "tag-${tagData.id}"),
+                TagData.serializer(), tagData)
+        }
+        locationDao.getPlaces().sortedBy { it.uid }.forEach { place ->
+            writeEntity(placesDir, sanitize(place.uid ?: "place-${place.id}"),
+                Place.serializer(), place)
+        }
+        caldavDao.getAccounts().sortedBy { it.uuid }.forEach { account ->
+            writeEntity(accountsDir, sanitize(account.uuid ?: "account-${account.id}"),
+                CaldavAccount.serializer(), account)
+        }
 
-        val outputFile = File(repoDir, TASKS_JSON_FILENAME)
-        outputFile.writeText(sb.toString())
+        // Collection files for entities without stable cross-device ids
+        writeJsonArray(File(metaDir, FILTERS_FILENAME),
+            encodeList(filterDao.getFilters().sortedBy { it.title }, Filter.serializer()))
+        writeJsonArray(File(metaDir, TASK_LIST_METADATA_FILENAME),
+            encodeList(taskListMetadataDao.getAll(), TaskListMetadata.serializer()))
+        writeJsonArray(File(metaDir, TASK_ATTACHMENTS_FILENAME),
+            encodeList(taskAttachmentDao.getAttachments(), TaskAttachment.serializer()))
 
-        tag().i("Exported ${allTasks.size} tasks to ${outputFile.absolutePath}")
+        // Manifest (preserve epoch across exports; managed by history compaction later)
+        File(metaDir, MANIFEST_FILENAME).writeText(
+            gitJson.encodeToString(
+                JsonObject.serializer(),
+                JsonObject(
+                    mapOf(
+                        "format" to JsonPrimitive(FORMAT_VERSION),
+                        "epoch" to JsonPrimitive(readEpoch(metaDir)),
+                    )
+                )
+            )
+        )
+
+        // Remove legacy v1 single-file export
+        File(repoDir, TASKS_JSON_FILENAME).takeIf { it.exists() }?.let {
+            tag().i("Deleting legacy $TASKS_JSON_FILENAME")
+            it.delete()
+        }
+
+        tag().i("Exported ${allTasks.size} tasks to ${repoDir.absolutePath}")
         allTasks.size
     }
 
@@ -185,6 +204,38 @@ class GitJsonExporter @Inject constructor(
         return JsonObject(entries)
     }
 
+    private fun <T> writeEntity(
+        dir: File,
+        name: String,
+        serializer: kotlinx.serialization.KSerializer<T>,
+        value: T,
+    ) {
+        File(dir, "$name.json").writeText(
+            gitJson.encodeToString(JsonElement.serializer(), gitJson.encodeToJsonElement(serializer, value))
+        )
+    }
+
+    private fun writeJsonArray(file: File, array: JsonArray) {
+        file.writeText(gitJson.encodeToString(JsonArray.serializer(), array))
+    }
+
+    private fun readEpoch(metaDir: File): Int = try {
+        Json.parseToJsonElement(File(metaDir, MANIFEST_FILENAME).readText())
+            .jsonObject["epoch"]?.jsonPrimitive?.intOrNull ?: 0
+    } catch (e: Exception) {
+        0
+    }
+
+    /** Delete the directory (if present) and recreate it empty. */
+    private fun File.freshDir(): File {
+        if (exists()) deleteRecursively()
+        mkdirs()
+        return this
+    }
+
+    private fun sanitize(name: String): String =
+        name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
     /**
      * Encode a list of @Serializable items into a JsonArray.
      */
@@ -194,6 +245,17 @@ class GitJsonExporter @Inject constructor(
     ): JsonArray = JsonArray(items.map { gitJson.encodeToJsonElement(serializer, it) })
 
     companion object {
+        const val FORMAT_VERSION = 2
         const val TASKS_JSON_FILENAME = "tasks.json"
+        const val TASKS_DIR = "tasks"
+        const val LISTS_DIR = "lists"
+        const val TAGS_DIR = "tags"
+        const val PLACES_DIR = "places"
+        const val ACCOUNTS_DIR = "accounts"
+        const val META_DIR = "meta"
+        const val MANIFEST_FILENAME = "manifest.json"
+        const val FILTERS_FILENAME = "filters.json"
+        const val TASK_LIST_METADATA_FILENAME = "task-list-metadata.json"
+        const val TASK_ATTACHMENTS_FILENAME = "task-attachments.json"
     }
 }

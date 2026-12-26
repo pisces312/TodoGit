@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import com.pisces312.todogit.BuildConfig
 import com.pisces312.todogit.R
+import com.pisces312.todogit.backup.GitSyncManager
 import com.pisces312.todogit.caldav.FileStorage
 import com.pisces312.todogit.data.OpenTaskDao
 import com.pisces312.todogit.data.dao.CaldavDao
@@ -22,6 +23,7 @@ import com.pisces312.todogit.location.HiltAndroidLocationManager
 import com.pisces312.todogit.location.LocationManager
 import com.pisces312.todogit.preferences.Preferences
 import com.pisces312.todogit.preferences.TasksPreferences
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Module
@@ -68,5 +70,6 @@ internal class ProductionModule {
         tasksPreferences: TasksPreferences,
         caldavDao: CaldavDao,
         openTaskDao: OpenTaskDao,
-    ): WorkManager = WorkManagerImpl(context, preferences, tasksPreferences, caldavDao, openTaskDao)
+        gitSyncManager: Provider<GitSyncManager>,
+    ): WorkManager = WorkManagerImpl(context, preferences, tasksPreferences, caldavDao, openTaskDao, gitSyncManager)
 }

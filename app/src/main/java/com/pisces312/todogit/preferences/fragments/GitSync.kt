@@ -16,6 +16,7 @@ import androidx.fragment.app.viewModels
 import androidx.fragment.compose.content
 import dagger.hilt.android.AndroidEntryPoint
 import com.pisces312.todogit.R
+import com.pisces312.todogit.backup.GitConflictsActivity
 import com.pisces312.todogit.compose.settings.GitSyncScreen
 import com.pisces312.todogit.extensions.Context.toast
 import com.pisces312.todogit.themes.TasksSettingsTheme
@@ -59,6 +60,7 @@ class GitSync : Fragment() {
                 lastSyncSummary = viewModel.lastSyncSummary,
                 syncStep = viewModel.syncStep,
                 syncResult = viewModel.syncResult,
+                hasConflicts = viewModel.hasConflicts,
                 logEntries = viewModel.logEntries,
                 isLogExpanded = viewModel.isLogExpanded,
                 onEnabledChanged = { viewModel.updateEnabled(it) },
@@ -69,6 +71,9 @@ class GitSync : Fragment() {
                 onSelectSshKey = { openSshKeyPicker() },
                 onDeleteSshKey = { viewModel.deleteSshKey() },
                 onSyncNow = { viewModel.syncNow() },
+                onResolveConflicts = {
+                    startActivity(Intent(requireContext(), GitConflictsActivity::class.java))
+                },
                 onViewJson = { showJsonViewer() },
                 onResetRepo = { confirmResetRepo() },
                 onClearResult = { viewModel.clearSyncResult() },

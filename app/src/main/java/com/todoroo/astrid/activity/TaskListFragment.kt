@@ -101,6 +101,9 @@ import com.pisces312.todogit.activities.FilterSettingsActivity
 import com.pisces312.todogit.activities.PlaceSettingsActivity
 import com.pisces312.todogit.activities.TagSettingsActivity
 import com.pisces312.todogit.analytics.Firebase
+import com.pisces312.todogit.backup.GitConflictsActivity
+import com.pisces312.todogit.backup.GitSyncEvents
+import com.pisces312.todogit.backup.GitSyncResult
 import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity
 import com.pisces312.todogit.caldav.LocalListSettingsActivity
 import com.pisces312.todogit.compose.AlarmsDisabledBanner
@@ -213,6 +216,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     @Inject lateinit var database: Database
     @Inject lateinit var markdown: MarkdownProvider
     @Inject lateinit var theme: Theme
+    @Inject lateinit var gitSyncEvents: GitSyncEvents
 
     private val listViewModel: TaskListViewModel by viewModels()
     private val mainViewModel: MainActivityViewModel by activityViewModels()
@@ -575,6 +579,28 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                         database.dirtyDao().getDirtyTaskIds().collect { ids ->
                             dirtyTaskIds = ids.toSet()
                             recyclerAdapter?.dirtyTaskIds = dirtyTaskIds
+                        }
+                    }
+                }
+                launch {
+                    gitSyncEvents.lastResult.collect { result ->
+                        result ?: return@collect
+                        gitSyncEvents.consume()
+                        when (result) {
+                            is GitSyncResult.Success ->
+                                makeSnackbar(R.string.git_sync_success, result.taskCount)?.show()
+                            is GitSyncResult.NoChanges ->
+                                makeSnackbar(R.string.git_sync_no_changes)?.show()
+                            is GitSyncResult.Error ->
+                                makeSnackbar(getString(R.string.git_sync_error, result.message))
+                                    ?.setAction(R.string.git_sync_retry) { onRefresh() }
+                                    ?.show()
+                            is GitSyncResult.Conflicts ->
+                                makeSnackbar(getString(R.string.git_sync_conflicts, result.conflictCount))
+                                    ?.setAction(R.string.git_conflicts_review) {
+                                        startActivity(Intent(requireContext(), GitConflictsActivity::class.java))
+                                    }
+                                    ?.show()
                         }
                     }
                 }

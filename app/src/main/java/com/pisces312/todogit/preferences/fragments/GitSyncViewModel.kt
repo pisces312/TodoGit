@@ -49,6 +49,8 @@ class GitSyncViewModel @Inject constructor(
         private set
     var syncResult by mutableStateOf<GitSyncResult?>(null)
         private set
+    var hasConflicts by mutableStateOf(gitSyncManager.hasPendingConflicts)
+        private set
     var jsonContent by mutableStateOf<String?>(null)
         private set
     var isLoadingJson by mutableStateOf(false)
@@ -134,6 +136,7 @@ class GitSyncViewModel @Inject constructor(
                     syncStep = step
                 }
                 syncResult = result
+                hasConflicts = gitSyncManager.hasPendingConflicts
                 lastSyncSummary = buildLastSyncSummary()
             } catch (e: Exception) {
                 syncResult = GitSyncResult.Error(e.localizedMessage ?: "Unknown error", e)
@@ -167,11 +170,22 @@ class GitSyncViewModel @Inject constructor(
         viewModelScope.launch {
             isLoadingJson = true
             try {
-                val file = gitSyncManager.jsonFilePath
-                if (file.exists()) {
-                    jsonContent = file.readText()
+                val dir = gitSyncManager.repoDirectory
+                jsonContent = if (dir.isDirectory) {
+                    buildString {
+                        dir.walkTopDown()
+                            .onEnter { it.name != ".git" }
+                            .filter { it.isFile }
+                            .sortedBy { it.relativeTo(dir).path }
+                            .forEach {
+                                append(it.relativeTo(dir).path)
+                                append("  (")
+                                append(it.length())
+                                append(" B)\n")
+                            }
+                    }.ifEmpty { null }
                 } else {
-                    jsonContent = null
+                    null
                 }
             } catch (e: Exception) {
                 jsonContent = null

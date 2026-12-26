@@ -5,7 +5,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.api.MergeResult
+import org.eclipse.jgit.api.ResetCommand
 import org.eclipse.jgit.api.errors.TransportException
+import org.eclipse.jgit.dircache.DirCacheEntry
 import org.eclipse.jgit.lib.Ref
 import org.eclipse.jgit.merge.MergeStrategy
 import org.eclipse.jgit.transport.RefSpec
@@ -19,6 +22,7 @@ import javax.inject.Singleton
 sealed class GitSyncResult {
     data class Success(val taskCount: Int) : GitSyncResult()
     data class NoChanges(val taskCount: Int) : GitSyncResult()
+    data class Conflicts(val conflictCount: Int) : GitSyncResult()
     data class Error(val message: String, val exception: Throwable? = null) : GitSyncResult()
 }
 
@@ -27,14 +31,17 @@ class GitSyncManager @Inject constructor(
     private val gitJsonExporter: GitJsonExporter,
     private val sshKeyManager: SshKeyManager,
     private val preferences: Preferences,
+    private val conflictStore: GitConflictStore,
+    private val gitTaskImporter: GitTaskImporter,
     @ApplicationContext private val context: Context,
 ) {
     private val repoDir = File(context.filesDir, GIT_SYNC_DIR)
 
     private fun tag() = Timber.tag("GitSyncManager")
 
-    val jsonFilePath: File
-        get() = File(repoDir, GitJsonExporter.TASKS_JSON_FILENAME)
+    /** Root of the local clone; v2 layout stores one JSON file per entity under it. */
+    val repoDirectory: File
+        get() = repoDir
 
     val isRepoInitialized: Boolean
         get() = File(repoDir, ".git").exists()
@@ -127,8 +134,15 @@ class GitSyncManager @Inject constructor(
             // Pull remote changes first to avoid conflicts
             onStep(GitSyncStep.PULLING)
             tag().i("Starting pull from remote ($branchName)")
-            pullRemote(git)
-            tag().i("Pull complete")
+            when (val outcome = mergeRemote(git)) {
+                is MergeOutcome.Conflicting -> {
+                    git.close()
+                    conflictStore.save(outcome.preMergeHead, outcome.conflicts)
+                    tag().w("Merge produced ${outcome.conflicts.size} conflicts, sync paused")
+                    return@withContext GitSyncResult.Conflicts(outcome.conflicts.size)
+                }
+                else -> tag().i("Pull complete ($outcome)")
+            }
 
             // Export JSON to repo working directory
             onStep(GitSyncStep.EXPORTING)
@@ -208,40 +222,196 @@ class GitSyncManager @Inject constructor(
         }
     }
 
+    private sealed class MergeOutcome {
+        object NoRemoteBranch : MergeOutcome()
+        object Clean : MergeOutcome()
+        data class Conflicting(
+            val preMergeHead: String?,
+            val conflicts: List<GitConflict>,
+        ) : MergeOutcome()
+    }
+
     /**
-     * Pull remote changes (rebase strategy to keep linear history).
-     * If the remote branch doesn't exist yet (first push scenario), pull is skipped.
+     * Fetch the remote branch and merge it with the default 3-way strategy.
+     * With the v2 one-file-per-task layout, edits on different devices touch
+     * different files and merge cleanly; a conflict means both sides changed
+     * the same file (usually the same task).
+     *
+     * If the remote branch doesn't exist yet (first push scenario), the merge
+     * is skipped. On unexpected failure the merge is skipped as well and the
+     * push is attempted anyway (same tolerance as the previous pull logic).
      */
-    private fun pullRemote(git: Git) {
+    private fun mergeRemote(git: Git): MergeOutcome {
         val branchName = getBranchName()
-        try {
-            tag().i("Checking if remote branch %s exists...", branchName)
-            // Check if remote branch exists before pulling
-            val remoteBranchRef = git.lsRemote()
+        return try {
+            val remoteName = "refs/remotes/origin/$branchName"
+            tag().i("Fetching origin...")
+            git.fetch()
                 .setRemote("origin")
-                .setHeads(true)
                 .setTransportConfigCallback(GitTransportCallback(sshKeyManager.keyPath))
                 .call()
-                .any { it.name == "refs/heads/$branchName" }
-
-            if (!remoteBranchRef) {
-                tag().i("Remote branch %s does not exist yet, skipping pull", branchName)
-                return
+            val remoteRef = git.repository.findRef(remoteName)
+            if (remoteRef == null) {
+                tag().i("Remote branch %s does not exist yet, skipping merge", branchName)
+                return MergeOutcome.NoRemoteBranch
             }
-
-            tag().i("Remote branch exists, running git pull (rebase)")
-            git.pull()
-                .setRemote("origin")
-                .setRemoteBranchName(branchName)
-                .setStrategy(MergeStrategy.THEIRS)
-                .setTransportConfigCallback(GitTransportCallback(sshKeyManager.keyPath))
-                .setRebase(true)
+            val preMergeHead = git.repository.resolve("HEAD")?.name
+            tag().i("Merging $remoteName (resolve strategy)")
+            val result = git.merge()
+                .include(remoteRef.objectId)
+                .setStrategy(MergeStrategy.RESOLVE)
                 .call()
-            tag().i("Pull succeeded")
+            if (result.mergeStatus == MergeResult.MergeStatus.CONFLICTING) {
+                val conflicts = readConflicts(git)
+                tag().w("Merge conflicting: ${conflicts.map { it.path }}")
+                MergeOutcome.Conflicting(preMergeHead, conflicts)
+            } else {
+                tag().i("Merge status: ${result.mergeStatus}")
+                MergeOutcome.Clean
+            }
         } catch (e: Exception) {
-            tag().w(e, "Pull failed, will attempt to push anyway")
+            tag().w(e, "Merge failed, will attempt to export and push anyway")
+            MergeOutcome.Clean
         }
     }
+
+    /**
+     * Read both sides of every conflicted path from the git index
+     * (stage 2 = ours, stage 3 = theirs; a missing stage means that side deleted the file).
+     */
+    private fun readConflicts(git: Git): List<GitConflict> {
+        data class Sides(var ours: String? = null, var theirs: String? = null)
+
+        val cache = git.repository.readDirCache()
+        val sides = linkedMapOf<String, Sides>()
+        git.repository.newObjectReader().use { reader ->
+            for (i in 0 until cache.entryCount) {
+                val entry = cache.getEntry(i)
+                if (entry.stage == DirCacheEntry.STAGE_0) continue
+                val content = try {
+                    String(reader.open(entry.objectId).bytes, Charsets.UTF_8)
+                } catch (e: Exception) {
+                    null
+                }
+                val s = sides.getOrPut(entry.pathString) { Sides() }
+                when (entry.stage) {
+                    DirCacheEntry.STAGE_2 -> s.ours = content
+                    DirCacheEntry.STAGE_3 -> s.theirs = content
+                }
+            }
+        }
+        return sides.map { (path, s) ->
+            GitConflict(
+                path = path,
+                type = if (s.ours == null || s.theirs == null) {
+                    GitConflict.Type.DELETE_MODIFY
+                } else {
+                    GitConflict.Type.CONTENT
+                },
+                ours = s.ours,
+                theirs = s.theirs,
+            )
+        }
+    }
+
+    /**
+     * Apply per-file resolutions, commit the merge, import "keep remote" task
+     * choices into the local DB (so the following export doesn't overwrite them),
+     * then finish the normal sync (export → commit → push).
+     * Requires every pending conflict to have a resolution.
+     */
+    suspend fun resolveConflicts(
+        resolutions: Map<String, GitResolution>,
+        onStep: (GitSyncStep) -> Unit = {},
+    ): GitSyncResult = withContext(Dispatchers.IO) {
+        val conflicts = conflictStore.conflicts
+        if (conflicts.isEmpty()) {
+            return@withContext GitSyncResult.Error("No conflicts to resolve")
+        }
+        val unresolved = conflicts.count { it.path !in resolutions }
+        if (unresolved > 0) {
+            return@withContext GitSyncResult.Error("$unresolved conflicts still unresolved")
+        }
+        val authorName = getAuthorName()
+        val authorEmail = getAuthorEmail()
+        if (authorName.isBlank() || authorEmail.isBlank()) {
+            return@withContext GitSyncResult.Error("Git author name and email must be configured")
+        }
+        try {
+            onStep(GitSyncStep.COMMITTING)
+            val git = Git.open(repoDir)
+            conflicts.forEach { conflict ->
+                val chosen = when (resolutions[conflict.path]) {
+                    GitResolution.OURS -> conflict.ours
+                    else -> conflict.theirs
+                }
+                val file = File(repoDir, conflict.path)
+                if (chosen == null) {
+                    file.delete()
+                } else {
+                    file.parentFile?.mkdirs()
+                    file.writeText(chosen)
+                }
+            }
+            git.add().addFilepattern(".").setRenormalize(false).call()
+            git.add().setUpdate(true).addFilepattern(".").setRenormalize(false).call()
+            git.commit()
+                .setCommitter(authorName, authorEmail)
+                .setAuthor(authorName, authorEmail)
+                .setMessage("merge: resolve ${conflicts.size} conflicts")
+                .call()
+            git.close()
+            tag().i("Merge committed with ${conflicts.size} resolutions")
+
+            // Import "keep remote" task choices into the local DB, otherwise the
+            // upcoming export would overwrite the remote version with local DB state.
+            conflicts
+                .filter { resolutions[it.path] == GitResolution.THEIRS && it.isTaskConflict }
+                .forEach { conflict ->
+                    try {
+                        if (conflict.theirs != null) {
+                            gitTaskImporter.importTaskFile(conflict.theirs)
+                        } else {
+                            gitTaskImporter.deleteTaskByUuid(
+                                GitTaskImporter.uuidFromPath(conflict.path)
+                            )
+                        }
+                    } catch (e: Exception) {
+                        tag().e(e, "Failed to import remote version for ${conflict.path}")
+                    }
+                }
+            conflictStore.clear()
+            syncToGit(onStep)
+        } catch (e: Exception) {
+            tag().e(e, "Failed to resolve conflicts")
+            GitSyncResult.Error("Resolve failed: ${e.localizedMessage}", e)
+        }
+    }
+
+    /**
+     * Abort the pending merge: hard-reset to the pre-merge HEAD and clear the
+     * conflict store. Local un-pushed commits are lost; remote wins entirely.
+     */
+    suspend fun abortMerge(): Boolean = withContext(Dispatchers.IO) {
+        val head = conflictStore.preMergeHead ?: return@withContext false
+        try {
+            val git = Git.open(repoDir)
+            git.reset()
+                .setMode(ResetCommand.ResetType.HARD)
+                .setRef(head)
+                .call()
+            git.close()
+            conflictStore.clear()
+            tag().i("Merge aborted, reset to $head")
+            true
+        } catch (e: Exception) {
+            tag().e(e, "Failed to abort merge")
+            false
+        }
+    }
+
+    val hasPendingConflicts: Boolean
+        get() = conflictStore.hasConflicts
 
     /**
      * Checkout the target branch, creating it from origin if it doesn't exist locally.
