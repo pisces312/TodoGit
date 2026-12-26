@@ -11,6 +11,18 @@
     app:showAsAction="never|collapseActionView"/>
 
   <item
+    android:id="@+id/menu_pull_sync_hint"
+    android:title="@string/pull_to_sync_hint"
+    app:showAsAction="always" />
+
+  <item
+    android:id="@+id/menu_help"
+    android:icon="@drawable/ic_outline_help_outline_24px"
+    android:title="@string/help"
+    app:iconTint="?attr/colorOnSurface"
+    app:showAsAction="always" />
+
+  <item
     android:id="@+id/menu_settings"
     android:icon="@drawable/ic_outline_settings_24px"
     android:title="@string/app_settings"

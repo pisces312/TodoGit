@@ -937,6 +937,27 @@ class GitSyncManager @Inject constructor(
     fun setEnabled(enabled: Boolean) =
         preferences.setBoolean(R.string.p_git_sync_enabled, enabled)
 
+    /** Whether the pull-to-sync hint is shown between the list title and toolbar buttons. */
+    var isPullSyncHintEnabled: Boolean
+        get() = preferences.getBoolean(R.string.p_git_sync_pull_hint, true)
+        set(value) = preferences.setBoolean(R.string.p_git_sync_pull_hint, value)
+
+    /**
+     * Reasons why pull-to-sync cannot run right now (empty when Git sync is ready to use).
+     * An un-cloned repository is still considered configured because first sync clones it.
+     * Each returned integer is a string resource ID describing one missing setting.
+     */
+    fun missingConfigReasons(): List<Int> = buildList {
+        if (!isEnabled) add(R.string.git_sync_missing_enabled)
+        if (getRepoUrl().isBlank()) add(R.string.git_sync_missing_repo_url)
+        if (!sshKeyManager.hasKey) add(R.string.git_sync_missing_ssh_key)
+        if (getAuthorName().isBlank() || getAuthorEmail().isBlank()) {
+            add(R.string.git_sync_missing_author)
+        }
+    }
+
+    fun isSyncConfigured(): Boolean = missingConfigReasons().isEmpty()
+
     val lastSyncTime: Long
         get() = preferences.getLong(R.string.p_git_sync_last, 0L)
 

@@ -31,6 +31,8 @@ class GitSyncViewModel @Inject constructor(
 
     var isEnabled by mutableStateOf(gitSyncManager.isEnabled)
         private set
+    var pullSyncHintEnabled by mutableStateOf(gitSyncManager.isPullSyncHintEnabled)
+        private set
     var repoUrl by mutableStateOf(gitSyncManager.getRepoUrl())
         private set
     var branch by mutableStateOf(gitSyncManager.getBranchName())
@@ -69,6 +71,11 @@ class GitSyncViewModel @Inject constructor(
     fun updateEnabled(enabled: Boolean) {
         gitSyncManager.setEnabled(enabled)
         isEnabled = enabled
+    }
+
+    fun updatePullSyncHintEnabled(enabled: Boolean) {
+        gitSyncManager.isPullSyncHintEnabled = enabled
+        pullSyncHintEnabled = enabled
     }
 
     fun updateRepoUrl(url: String) {

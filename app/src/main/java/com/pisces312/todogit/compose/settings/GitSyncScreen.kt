@@ -46,6 +46,8 @@ import com.pisces312.todogit.themes.TasksIcons
 @Composable
 fun GitSyncScreen(
     isEnabled: Boolean,
+    pullSyncHintEnabled: Boolean,
+    onPullSyncHintChanged: (Boolean) -> Unit,
     repoUrl: String,
     branch: String,
     authorName: String,
@@ -88,6 +90,18 @@ fun GitSyncScreen(
                 title = stringResource(R.string.git_sync_enabled),
                 checked = isEnabled,
                 onCheckedChange = onEnabledChanged,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(SettingsContentPadding))
+
+        // Pull-to-sync toolbar hint visibility
+        SettingsItemCard(modifier = Modifier.padding(horizontal = SettingsContentPadding)) {
+            SwitchPreferenceRow(
+                title = stringResource(R.string.pull_sync_hint_settings_title),
+                summary = stringResource(R.string.pull_sync_hint_settings_summary),
+                checked = pullSyncHintEnabled,
+                onCheckedChange = onPullSyncHintChanged,
             )
         }
 

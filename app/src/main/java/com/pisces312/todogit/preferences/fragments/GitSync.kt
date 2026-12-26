@@ -51,6 +51,8 @@ class GitSync : Fragment() {
         ) {
             GitSyncScreen(
                 isEnabled = viewModel.isEnabled,
+                pullSyncHintEnabled = viewModel.pullSyncHintEnabled,
+                onPullSyncHintChanged = { viewModel.updatePullSyncHintEnabled(it) },
                 repoUrl = viewModel.repoUrl,
                 branch = viewModel.branch,
                 authorName = viewModel.authorName,

@@ -6,6 +6,7 @@ import androidx.room3.Room
 import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import com.pisces312.todogit.R
 import com.pisces312.todogit.data.db.Database
 import com.pisces312.todogit.data.entity.CaldavCalendar
 import com.pisces312.todogit.data.entity.CaldavTask
@@ -18,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import org.eclipse.jgit.api.Git
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -38,6 +40,35 @@ class GitSyncManagerIntegrationTest {
 
     @After
     fun closeDatabases() = devices.forEach { it.database.close() }
+
+    @Test
+    fun `pull to sync reports missing git settings and persists pull hint preference`() = runTest {
+        val origin = createOrigin()
+        val a = device("hint-device", origin)
+        // Repo need not be cloned yet: first sync clones it once settings are complete.
+        assertTrue(a.manager.isSyncConfigured())
+        assertEquals(emptyList<Int>(), a.manager.missingConfigReasons())
+        assertTrue(a.manager.isPullSyncHintEnabled)
+
+        a.manager.isPullSyncHintEnabled = false
+        assertFalse(a.manager.isPullSyncHintEnabled)
+        a.manager.isPullSyncHintEnabled = true
+        assertTrue(a.manager.isPullSyncHintEnabled)
+
+        a.manager.setEnabled(false)
+        a.manager.setRepoUrl(" ")
+        a.manager.setAuthorEmail("")
+
+        assertFalse(a.manager.isSyncConfigured())
+        assertEquals(
+            listOf(
+                R.string.git_sync_missing_enabled,
+                R.string.git_sync_missing_repo_url,
+                R.string.git_sync_missing_author,
+            ),
+            a.manager.missingConfigReasons(),
+        )
+    }
 
     @Test
     fun `deleting a synced list keeps its tasks and offline additions in the inbox`() = runTest {

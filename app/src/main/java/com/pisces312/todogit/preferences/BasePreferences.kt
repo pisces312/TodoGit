@@ -69,8 +69,12 @@ abstract class BasePreferences : ThemedInjectingAppCompatActivity(),
             toolbar.title = savedInstanceState.getCharSequence(EXTRA_TITLE)
         }
         supportFragmentManager.addOnBackStackChangedListener {
-            if (supportFragmentManager.backStackEntryCount == 0) {
-                toolbar.title = getString(getRootTitle())
+            // Listener fires before the popped entry is removed from mBackStack; defer to the next
+            // main-loop turn so backStackEntryCount reflects the completed pop.
+            toolbar.post {
+                if (supportFragmentManager.backStackEntryCount == 0) {
+                    toolbar.title = getString(getRootTitle())
+                }
             }
         }
         toolbar.navigationIcon =

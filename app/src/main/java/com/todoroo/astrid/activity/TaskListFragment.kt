@@ -25,11 +25,13 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LAYOUT_DIRECTION_LTR
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.view.ActionMode
 import androidx.appcompat.widget.SearchView
@@ -236,6 +238,8 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     private val bannerAdapter = BannerAdapter()
     private lateinit var filter: Filter
     private lateinit var search: MenuItem
+    private var pullSyncHintItem: MenuItem? = null
+    private var topBarDialog: AlertDialog? = null
     private var mode: ActionMode? = null
     lateinit var themeColor: ThemeColor
     private var onClickMenu: () -> Unit = {}
@@ -308,13 +312,15 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     }
 
     override fun onRefresh() {
-        syncAdapters.sync(SyncSource.USER_INITIATED)
         // Replace the pull-to-refresh spinner with the bottom progress bar
         binding.bodyStandard.swipeLayout.isRefreshing = false
         binding.bodyEmpty.swipeLayoutEmpty.isRefreshing = false
-        if (gitSyncManager.isEnabled) {
-            gitSyncManager.notifySyncQueued()
+        if (!gitSyncManager.isSyncConfigured()) {
+            showGitSyncConfigPrompt()
+            return
         }
+        syncAdapters.sync(SyncSource.USER_INITIATED)
+        gitSyncManager.notifySyncQueued()
     }
 
     override fun onViewStateRestored(savedInstanceState: Bundle?) {
@@ -851,6 +857,87 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
             setOnActionExpandListener(this@TaskListFragment)
             isVisible = false
         }
+        pullSyncHintItem = toolbar.menu.findItem(R.id.menu_pull_sync_hint).apply {
+            actionView = createPullSyncHintView()
+        }
+        updatePullSyncHintVisibility()
+    }
+
+    private fun createPullSyncHintView(): View {
+        val hintView = layoutInflater.inflate(R.layout.toolbar_pull_sync_hint, binding.toolbar, false)
+        val accent = themeColor.primaryColor
+        val hintText = hintView.findViewById<TextView>(R.id.pullSyncHintText)
+        hintText.setTextColor(accent)
+        hintText.compoundDrawableTintList = ColorStateList.valueOf(accent)
+        hintView.setOnClickListener { onRefresh() }
+        hintText.setOnClickListener { onRefresh() }
+        hintView.findViewById<View>(R.id.pullSyncHintDismiss).setOnClickListener {
+            gitSyncManager.isPullSyncHintEnabled = false
+            updatePullSyncHintVisibility()
+        }
+        return hintView
+    }
+
+    private fun updatePullSyncHintVisibility() {
+        pullSyncHintItem?.isVisible = gitSyncManager.isPullSyncHintEnabled
+    }
+
+    private fun showInteractionHelp() {
+        val message = listOf(
+            R.string.task_help_pull_sync,
+            R.string.task_help_inline_edit,
+            R.string.task_help_drawer,
+            R.string.task_help_back,
+            R.string.task_help_subtasks,
+            R.string.task_help_multi,
+            R.string.task_help_bottom_bar,
+        ).joinToString("\n\n") { getString(it) }
+        showTopBarDialog(
+            titleRes = R.string.task_help_title,
+            message = message,
+            positiveRes = R.string.ok,
+            onPositive = {},
+        )
+    }
+
+    private fun showGitSyncConfigPrompt() {
+        if (!isAdded) return
+        val missingText = gitSyncManager.missingConfigReasons()
+            .joinToString("\n") { "• " + getString(it) }
+        showTopBarDialog(
+            titleRes = R.string.git_sync_not_configured_title,
+            message = getString(R.string.git_sync_not_configured_message, missingText),
+            positiveRes = R.string.git_sync_go_to_config,
+            onPositive = { openGitSyncSettings() },
+            negativeRes = R.string.cancel,
+        )
+    }
+
+    private fun openGitSyncSettings() {
+        settingsLauncher.launch(
+            Intent(context, MainPreferences::class.java)
+                .putExtra(MainPreferences.EXTRA_OPEN_GIT_SYNC, true)
+        )
+    }
+
+    private fun showTopBarDialog(
+        titleRes: Int,
+        message: String,
+        positiveRes: Int,
+        onPositive: () -> Unit,
+        negativeRes: Int? = null,
+    ) {
+        topBarDialog?.dismiss()
+        if (!isAdded) return
+        val builder = dialogBuilder.newDialog(titleRes)
+            .setMessage(message)
+            .setPositiveButton(positiveRes) { _, _ -> onPositive() }
+        if (negativeRes != null) {
+            builder.setNegativeButton(negativeRes, null)
+        }
+        val dialog = builder.show()
+        dialog.setOnDismissListener { if (topBarDialog === dialog) topBarDialog = null }
+        topBarDialog = dialog
     }
 
     private fun setupBottomAppBarMenu() {
@@ -884,6 +971,10 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     override fun onMenuItemClick(item: MenuItem): Boolean {
         Timber.d("onMenuItemClick($item)")
         return when (item.itemId) {
+            R.id.menu_help -> {
+                showInteractionHelp()
+                true
+            }
             R.id.menu_settings -> {
                 settingsLauncher.launch(Intent(context, MainPreferences::class.java))
                 true
@@ -1103,6 +1194,9 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     override fun onDestroyView() {
         syncProgressHideJob?.cancel()
         syncProgressHideJob = null
+        topBarDialog?.dismiss()
+        topBarDialog = null
+        pullSyncHintItem = null
         super.onDestroyView()
     }
 
@@ -1224,6 +1318,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         listViewModel.invalidate()
         localBroadcastManager.registerTaskCompletedReceiver(repeatConfirmationReceiver)
         recyclerAdapter?.let { it.notifyItemRangeChanged(0, it.itemCount) }
+        updatePullSyncHintVisibility()
     }
 
     private fun makeSnackbar(@StringRes res: Int, vararg args: Any?): Snackbar? {

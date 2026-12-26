@@ -83,6 +83,7 @@ debug 包名是 `com.pisces312.todogit.debug`（`applicationIdSuffix = ".debug"`
 | 定制 | 位置 |
 |---|---|
 | Git 同步（JGit + mwiede jsch，增量工作区镜像 + 手动冲突处理 + 日志收集/进度条） | `app/.../backup/`；设计见 [`git-sync-design.md`](git-sync-design.md) |
+| 顶栏下拉同步提示（「不再提示」永久关闭，Git 设置页可重开）、未配置 Git 下拉引导直达配置页（`MainPreferences.EXTRA_OPEN_GIT_SYNC`）、顶栏帮助按钮交互说明 | `TaskListFragment.kt`、`toolbar_pull_sync_hint.xml`、`menu_task_list_fragment_top.xml`、`MainPreferences.kt`、`GitSyncManager.isSyncConfigured()` |
 | 设置导出 / 导入 | `app/`；设计见 [`settings-export-import-design.md`](settings-export-import-design.md) |
 | 标题原地编辑 + 行尾详情箭头 | `app/`；设计见 [`inline-task-title-editing-design.md`](inline-task-title-editing-design.md)、[`subtask-title-cursor-at-tap-design.md`](subtask-title-cursor-at-tap-design.md) |
 | 子任务标题原地编辑 | `app/`；设计见 [`inline-subtask-title-editing-design.md`](inline-subtask-title-editing-design.md) |

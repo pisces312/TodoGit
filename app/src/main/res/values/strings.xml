@@ -505,4 +505,24 @@ File %1$s contained %2$s.\n\n
   <string name="git_sync_share_logs">Share logs</string>
   <string name="git_sync_logs_copied">Logs copied to clipboard</string>
   <string name="git_sync_collapse">Hide sync details</string>
+  <string name="pull_to_sync_hint">Pull to sync</string>
+  <string name="do_not_show_again">Hide tip</string>
+  <string name="pull_sync_hint_dismiss_tooltip">Hide permanently (re-enable in Git sync settings)</string>
+  <string name="pull_sync_hint_settings_title">Show pull-to-sync hint</string>
+  <string name="pull_sync_hint_settings_summary">Show the pull-to-sync reminder in the task list toolbar</string>
+  <string name="git_sync_missing_enabled">Turn on the \"Enable Git sync\" switch</string>
+  <string name="git_sync_missing_repo_url">Fill in the repository URL</string>
+  <string name="git_sync_missing_ssh_key">Select and import an SSH private key</string>
+  <string name="git_sync_missing_author">Fill in author name and author email</string>
+  <string name="git_sync_not_configured_title">Git sync is not configured yet</string>
+  <string name="git_sync_not_configured_message">Pull-to-refresh syncs tasks through a Git repository. Git sync is not fully configured yet. Missing items:\n\n%1$s\n\nSettings entry: Settings → Git sync.\nTap \"Go to settings\" below to open that page directly. Once configured, pull down on the task list again to sync.</string>
+  <string name="git_sync_go_to_config">Go to settings</string>
+  <string name="task_help_title">Tips &amp; gestures</string>
+  <string name="task_help_pull_sync">1. Pull to sync: Swipe down on the task list to sync tasks through Git. A progress bar appears at the bottom (tap it to expand logs). If Git is not set up yet, you can jump straight to Settings → Git sync.</string>
+  <string name="task_help_inline_edit">2. Inline title edit &amp; details: Tap a task title to edit it in place (the row is highlighted). Tap the trailing button, tap another task, or press Back to save. When not editing, tap the trailing &quot;&gt;&quot; arrow to open task details.</string>
+  <string name="task_help_drawer">3. Slide out lists (phone portrait): Swipe inward from the far left or right screen edge to open the Quick Lists panel, then tap the button at its bottom to open the full drawer (all lists, tags, filters, sort, and search). Tapping the bottom-left menu button (≡) also opens the full drawer directly.</string>
+  <string name="task_help_back">4. Back returns to the previous list: After switching lists, press the system Back button to step back through previously viewed lists. When searching, editing a title, viewing task details, or with a drawer open, Back closes that state first.</string>
+  <string name="task_help_subtasks">5. Quick add subtasks: Long-press a single task and the bottom-right button changes to Add subtask for inline entry. A task that already has subtasks shows a count chip below its title (tap to expand/collapse) and a + chip to add more.</string>
+  <string name="task_help_multi">6. Multi-select, reorder &amp; nesting: Long-press a task to multi-select, then batch edit tags, move, reschedule, change priority, copy, or delete. In manual sort mode, drag rows to reorder them; drag subtasks horizontally to adjust indent level.</string>
+  <string name="task_help_bottom_bar">7. Bottom bar &amp; new tasks: Tap the large + button at the bottom right to create a task. The bottom bar also provides search, sort order, and an overflow menu (list/tag settings, expand/collapse subtasks, clear completed, share, etc.).</string>
 </resources>
