@@ -261,6 +261,7 @@ class GitSyncManager @Inject constructor(
                     tag().i("Committed $shortSha: $commitMessage")
                     stepSuccess(shortSha)
                 } else {
+                    stepBegin(GitSyncStep.COMMITTING)
                     tag().i("No changes to commit (index matches HEAD)")
                     stepSkip("no changes")
                 }

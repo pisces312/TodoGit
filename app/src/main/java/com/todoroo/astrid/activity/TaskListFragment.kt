@@ -242,6 +242,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     private var onClickMenu: () -> Unit = {}
     private lateinit var binding: FragmentTaskListBinding
     private var syncStepsExpanded = false
+    private var syncDismissedForCurrentRun = false
     private var syncProgressHideJob: Job? = null
     private var lastSyncProgress: GitSyncProgress? = null
     private var cachedSyncLogs: String = ""
@@ -601,6 +602,12 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                 }
                 launch {
                     gitSyncEvents.progress.collect { progress ->
+                        val newRunStarted = progress != null && !progress.finished &&
+                            (lastSyncProgress == null || lastSyncProgress?.finished == true)
+                        if (newRunStarted) {
+                            syncStepsExpanded = false
+                            syncDismissedForCurrentRun = false
+                        }
                         lastSyncProgress = progress
                         renderSyncProgress(progress)
                     }
@@ -669,6 +676,12 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         }
         binding.syncLogShare.setOnClickListener {
             shareSyncLogs()
+        }
+        binding.syncProgressClose.setOnClickListener {
+            dismissSyncProgressPanel()
+        }
+        binding.syncLogOk.setOnClickListener {
+            dismissSyncProgressPanel()
         }
         binding.toolbar.title = filter.title
         binding.toolbar.setTitleTextAppearance(requireContext(), com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall)
@@ -1076,20 +1089,44 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         return taskCreator.createWithValues(filter, title)
     }
 
+    private fun dismissSyncProgressPanel() {
+        syncProgressHideJob?.cancel()
+        syncStepsExpanded = false
+        val current = lastSyncProgress
+        if (current != null && !current.finished) {
+            // Sync still running: hide it for the remainder of this run without clearing shared state
+            syncDismissedForCurrentRun = true
+            binding.syncProgressContainer.isVisible = false
+        } else {
+            gitSyncEvents.clearProgress()
+            binding.syncProgressContainer.isVisible = false
+        }
+    }
+
+    override fun onDestroyView() {
+        syncProgressHideJob?.cancel()
+        syncProgressHideJob = null
+        super.onDestroyView()
+    }
+
     private fun renderSyncProgress(progress: GitSyncProgress?) {
         val container = binding.syncProgressContainer
-        if (progress == null) {
+        if (progress == null || (!progress.finished && syncDismissedForCurrentRun)) {
             container.isVisible = false
+            if (progress == null) {
+                syncProgressHideJob?.cancel()
+            }
             return
         }
         container.isVisible = true
         syncProgressHideJob?.cancel()
 
+        val failed = progress.failedStep
         val bar = binding.syncProgressBar
         bar.max = progress.steps.size.coerceAtLeast(1)
-        bar.setProgress(progress.completedCount, progress.completedCount >= bar.progress)
+        val progressValue = if (progress.finished && failed == null) bar.max else progress.completedCount
+        bar.setProgress(progressValue, progressValue >= bar.progress)
 
-        val failed = progress.failedStep
         val running = progress.runningStep
         binding.syncProgressSummary.text = when {
             failed != null -> failed.detail ?: stepLabel(failed.step)
@@ -1123,8 +1160,9 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         }
 
         if (progress.finished && !syncStepsExpanded) {
-            syncProgressHideJob = lifecycleScope.launch {
-                delay(8000)
+            val hideAfterMs = if (failed != null) 15_000L else 3_000L
+            syncProgressHideJob = viewLifecycleOwner.lifecycleScope.launch {
+                delay(hideAfterMs)
                 gitSyncEvents.clearProgress()
             }
         }
