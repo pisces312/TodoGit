@@ -48,7 +48,7 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
   不能用 WSL 的 bash（`C:\Windows\System32\bash.exe`）。
 - Gradle 用 JDK 25（`D:\dev\jdk-25`）；单独跑 `apksigner.bat` 等 SDK 工具时若临时 shell 无 `JAVA_HOME`，
   可指向 `D:\dev\AndroidStudio\jbr`（`apksigner` / `aapt` 用 `build-tools/36.0.0` 下的 `.bat` / `.exe`）。
-- 完整命令、签名环境变量、JDK、ABI、`resConfigs` 说明见 [`docs/build-and-environment.md`](docs/build-and-environment.md)。
+- 完整命令、签名环境变量、JDK、ABI、`resConfigs` 说明见 `D:\workspace\design\TodoGit\build-and-environment.md`。
 
 **模拟器验证分两种场景，参数不要混用**：
 
@@ -58,7 +58,7 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
   这样上机验证的就是交付架构的同一份产物，不必另建 x86_64 包。
 - **跑仪器测试（`connectedGenericDebugAndroidTest`）**：**不要带 `-PbuildAbi=arm64-v8a`**——ARM 转译下
   Mockito inline mock maker 无法 attach JVMTI，会让 `InjectingTestCase` 子类集体假失败（NPE on MockMaker）。
-  具体约束与 `-class` 只跑首类的坑见 [`docs/build-and-environment.md`](docs/build-and-environment.md)「本地跑仪器测试」。
+  具体约束与 `-class` 只跑首类的坑见 `D:\workspace\design\TodoGit\build-and-environment.md`「本地跑仪器测试」。
 
 ## 硬规则
 
@@ -66,18 +66,18 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
 2. 破坏性操作（删除分支、`reset --hard`、批量改文件）先说明再执行。
 3. 正式版只构建 `generic` + `arm64-v8a`（`./build.sh` 默认），不要构建其它 flavor / ABI。
 4. **不再合并上游**（2026-11-21 决策）：不执行 `git merge upstream/main`，问题在本仓库用 AI 定位修复。
-   历史合并约定见 [`docs/upstream-merge-conventions.md`](docs/upstream-merge-conventions.md)，仅作归档。
+   历史合并约定见 `D:\workspace\design\TodoGit\upstream-merge-conventions.md`，仅作归档。
 5. 禁止把密钥、口令、keystore 内容写入仓库。
 6. **debug 包名的两处契约**（`opentasks_authority` 契约已随 OpenTasks 于 2026-12-26 移除，现只剩这两处）：
    1. `kmp/build.gradle.kts` 的 debug `buildConfigField("String", "APPLICATION_ID", ...)` 带 `.debug`；
    2. `app/src/debug/AndroidManifest.xml` 的红图标 `@mipmap/ic_launcher_red`（含 `activity-alias` 的 `tools:replace`）。
-   丢一处就会让 Content Provider API 静默失效或无法区分正式包，见 [`docs/architecture.md`](docs/architecture.md)。
+   丢一处就会让 Content Provider API 静默失效或无法区分正式包，见 `D:\workspace\design\TodoGit\architecture.md`。
 7. **改 `AndroidManifest.xml` 删除 `<provider>` 节点只能逐个精确删目标节点，严禁按连续 `<provider>` 段批量删**。
    OpenTasks provider 已删；当前该段依次包含 `InitializationProvider`（内含移除 `WorkManagerInitializer` 自启的
    meta-data）、`Astrid2TaskProvider`（`tasksprovider`）、`TasksContentProvider`（`${applicationId}`）、
    `TasksApiHiltProvider`（`${applicationId}.api`）、`FileProvider`、`WidgetIconProvider`。误删 meta-data
    或任务 ContentProvider 会导致 lint 失败、Provider API 或 WorkManager 初始化异常。
-8. **多语言与双 README 同步**（详见 [`docs/i18n.md`](docs/i18n.md)）：
+8. **多语言与双 README 同步**（详见 `D:\workspace\design\TodoGit\i18n.md`）：
    - 只维护英文（`values`）与简体中文（`values-zh-rCN`）。新增 `values-xx` 目录必须同步 `app/build.gradle.kts`
      的 `resConfigs`（AGP 精确匹配区域标签，写 `"zh"` 不会带上 `zh-rCN`）。
    - 仓库有 **两套字符串资源**：App `R.string`（`app/src/main/res/values*`）与 KMP `Res.string`
@@ -87,7 +87,7 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
    - 改 `README.md` 时同步更新 `README.zh-CN.md`（反之亦然）。
 9. **UI / 设置路由接线契约**：
    - 手机任务列表是 **View 体系**（`TaskListFragment` + RecyclerView + `TaskViewHolder` + `task_adapter_row.xml`），
-     详情页是 `TaskEditFragment`，外层由 Compose `HomeScreen` 承载。改任务行 UI 先读 `docs/architecture.md` 的接线表，
+     详情页是 `TaskEditFragment`，外层由 Compose `HomeScreen` 承载。改任务行 UI 先读 `D:\workspace\design\TodoGit\architecture.md` 的接线表，
      不要误改未挂载的 Compose 列表。
    - `SettingsDestination` 是 `@CommonParcelize` sealed class。新增设置子页时同步改三处：
      `SettingsDestination` 声明、`MainSettingsComposeFragment.navigateToSettings` 的 `when` 分支、
@@ -95,7 +95,7 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
    - 手机竖屏侧栏（宽 < 600dp）走 `PhoneTaskDrawer` 两段式：屏幕左/右边缘横滑只打开第一段快捷清单面板
      （`QuickLists`），只有点面板底部「管理任务清单」按钮才展开第二段完整抽屉（`Full`）；Full 态按返回键
      直接回任务列表（不再回 QuickLists）。面板内滑展开手势已移除，不要照旧手势文档加回。
-10. **Git 同步工作区与格式纪律**（最新权威说明见 [`docs/git-sync-design.md`](docs/git-sync-design.md)，
+10. **Git 同步工作区与格式纪律**（最新权威说明见 `D:\workspace\design\TodoGit\git-sync-design.md`，
     另见 `D:\workspace\design\TodoGit\git-sync-v2-plan.md` 第 7 节）：
     - **日常增删改只写工作区文件，不触发 commit / pull / push**：普通任务编辑经 Room `InvalidationTracker`
       （防抖 1.5s）→ `GitWorkingTreeMirror.flushNow()` 增量写 `tasks/<uuid>.json` 等文件（`writeIfChanged` +
@@ -142,7 +142,7 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
       `parentUuid`/`listUuid` 为 null 时清空对应关联而非保留旧值或回退默认清单，墓碑按全量 `task` 字段覆盖。
       清单 JSON 剔除 `account`/`ctag`/`url`/`lastSync`；仓库布局为 `tasks/`、`lists/`、`tags/`、`places/`、`accounts/`、`meta/`。
     - **SSH 现状**：仅支持 SSH publickey（`StrictHostKeyChecking=no`），导入的无密码短语私钥存 `filesDir/ssh/`；
-      改 SSH 代码以 `TasksSshSessionFactory.kt` / `SshKeyManager.kt` 源码为准（`docs/git-sync-design.md` 里部分旧代码片段
+      改 SSH 代码以 `TasksSshSessionFactory.kt` / `SshKeyManager.kt` 源码为准（`D:\workspace\design\TodoGit\git-sync-design.md` 里部分旧代码片段
       和旧 `p_git_repo_url` 写法滞后，真实 SharedPreferences 键见 `app/src/main/res/values/keys.xml` 的 `git_sync_*`）。
     - Kotlin 块注释支持嵌套：KDoc/注释里**严禁出现 `/*` 相邻字符**（例如 `` `meta/*.json` `` 的 `/*` 会开启内层注释
       把后半文件吞掉，报 `Missing '}'` 和 EOF `Unclosed comment`）。
@@ -153,23 +153,23 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
 
 | 主题 | 文档 |
 |---|---|
-| 模块、flavor、debug 包名契约、技术栈、Git 同步架构摘要、**任务列表 UI 的接线（排查 UI 问题前必读）** | [`docs/architecture.md`](docs/architecture.md) |
-| 构建命令、签名、JDK、ABI、模拟器装包与仪器测试约束 | [`docs/build-and-environment.md`](docs/build-and-environment.md) |
-| 模拟器上手动验证 UI（装包、驱动、录屏、帧级位移测量） | [`.qoder/skills/tasks-emulator-verify/SKILL.md`](.qoder/skills/tasks-emulator-verify/SKILL.md) |
-| 多语言约定（只维护 en + zh-rCN） | [`docs/i18n.md`](docs/i18n.md) |
-| **Git 同步设计（增量镜像、原子回写/Checkpoint、首次对账、并发编辑保护、手动冲突处理）——随代码更新** | [`docs/git-sync-design.md`](docs/git-sync-design.md) |
+| 模块、flavor、debug 包名契约、技术栈、Git 同步架构摘要、**任务列表 UI 的接线（排查 UI 问题前必读）** | `D:\workspace\design\TodoGit\architecture.md` |
+| 构建命令、签名、JDK、ABI、模拟器装包与仪器测试约束 | `D:\workspace\design\TodoGit\build-and-environment.md` |
+| 模拟器上手动验证 UI（装包、驱动、录屏、帧级位移测量） | `.workbuddy/skills/tasks-emulator-verify/SKILL.md`（项目级技能，不入库） |
+| 多语言约定（只维护 en + zh-rCN） | `D:\workspace\design\TodoGit\i18n.md` |
+| **Git 同步设计（增量镜像、原子回写/Checkpoint、首次对账、并发编辑保护、手动冲突处理）——随代码更新** | `D:\workspace\design\TodoGit\git-sync-design.md` |
 | Git 同步 v2 私有方案（含第 7 节增量镜像架构） | `D:\workspace\design\TodoGit\git-sync-v2-plan.md`（仓库外，2026-12-26） |
-| 设置导入导出设计 | [`docs/settings-export-import-design.md`](docs/settings-export-import-design.md) |
-| 标题原地编辑 / 子任务标题原地编辑 / 点击位置光标 | [`docs/inline-task-title-editing-design.md`](docs/inline-task-title-editing-design.md)、[`docs/inline-subtask-title-editing-design.md`](docs/inline-subtask-title-editing-design.md)、[`docs/subtask-title-cursor-at-tap-design.md`](docs/subtask-title-cursor-at-tap-design.md) |
-| 列表页快捷添加子任务 / 一键删除已完成子任务 | [`docs/subtask-quick-add-design.md`](docs/subtask-quick-add-design.md)、[`docs/delete-completed-subtasks-design.md`](docs/delete-completed-subtasks-design.md) |
-| 清单级默认优先级 / 抽屉排序 | [`docs/list-default-priority-design.md`](docs/list-default-priority-design.md)、[`docs/drawer-sorting.md`](docs/drawer-sorting.md) |
+| 设置导入导出设计 | `D:\workspace\design\TodoGit\settings-export-import-design.md` |
+| 标题原地编辑 / 子任务标题原地编辑 / 点击位置光标 | `D:\workspace\design\TodoGit\inline-task-title-editing-design.md`、`D:\workspace\design\TodoGit\inline-subtask-title-editing-design.md`、`D:\workspace\design\TodoGit\subtask-title-cursor-at-tap-design.md` |
+| 列表页快捷添加子任务 / 一键删除已完成子任务 | `D:\workspace\design\TodoGit\subtask-quick-add-design.md`、`D:\workspace\design\TodoGit\delete-completed-subtasks-design.md` |
+| 清单级默认优先级 / 抽屉排序 | `D:\workspace\design\TodoGit\list-default-priority-design.md`、`D:\workspace\design\TodoGit\drawer-sorting.md` |
 
 历史归档或过期调研（**不要据此直接改代码**）：
 
 | 主题 | 文档与状态 |
 |---|---|
-| 合并上游（2026-11-21 起不再适用） | [`docs/upstream-merge-conventions.md`](docs/upstream-merge-conventions.md)、[`docs/upstream-sync-2026-11-11.md`](docs/upstream-sync-2026-11-11.md) 等 `docs/upstream-sync-*.md` |
+| 合并上游（2026-11-21 起不再适用） | `D:\workspace\design\TodoGit\upstream-merge-conventions.md`、`D:\workspace\design\TodoGit\upstream-sync-2026-11-11.md` 等 `D:\workspace\design\TodoGit\upstream-sync-*.md` |
 | TodoGit 独立化早期方案（已执行） | `D:\workspace\design\TodoGit\todogit-independent-plan.md`（仓库外，已执行 2026-11-21） |
-| 抽屉滑动距离调研（2026-10-24，后续已重做两段式侧栏） | [`docs/navigation-drawer-swipe.md`](docs/navigation-drawer-swipe.md)（手势结论过期；`docs/drawer-sorting.md` 排序功能仍在） |
-| 编译期开关关闭云账号/订阅方案（未按此实施，云功能已物理删除） | [`docs/feature-gates-design.md`](docs/feature-gates-design.md)（2026-11-12 历史方案） |
-| 早期上游隐私审查报告（2026-04，精简前代码） | [`docs/privacy-audit-report.md`](docs/privacy-audit-report.md)（含云账号/OpenTasks/订阅代码，仅作背景参考） |
+| 抽屉滑动距离调研（2026-10-24，后续已重做两段式侧栏） | `D:\workspace\design\TodoGit\navigation-drawer-swipe.md`（手势结论过期；`D:\workspace\design\TodoGit\drawer-sorting.md` 排序功能仍在） |
+| 编译期开关关闭云账号/订阅方案（未按此实施，云功能已物理删除） | `D:\workspace\design\TodoGit\feature-gates-design.md`（2026-11-12 历史方案） |
+| 早期上游隐私审查报告（2026-04，精简前代码） | `D:\workspace\design\TodoGit\privacy-audit-report.md`（含云账号/OpenTasks/订阅代码，仅作背景参考） |

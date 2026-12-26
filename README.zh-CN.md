@@ -74,7 +74,7 @@ Git 同步是 TodoGit 唯一的同步方式，配置页位于**设置第一层�
 ./build.sh              # 默认构建 generic 变体的 arm64-v8a 正式包 -> TodoGit-generic-arm64-v8a-release.apk
 ```
 
-正式包通过环境变量（`KEY_STORE_LOCATION`、`KEY_ALIAS`、`KEY_STORE_PASSWORD`、`KEY_PASSWORD`）提供签名配置，严禁把密钥写进仓库。Android SDK、JDK 25、签名、单元测试和 Lint 命令见[构建与环境](docs/build-and-environment.md)。
+正式包通过环境变量（`KEY_STORE_LOCATION`、`KEY_ALIAS`、`KEY_STORE_PASSWORD`、`KEY_PASSWORD`）提供签名配置，严禁把密钥写进仓库。Android SDK、JDK 25、签名、单元测试和 Lint 命令见 [AGENTS.md](AGENTS.md)。
 
 版本号维护在 `version.properties`（`VERSION_NAME` / `VERSION_CODE`）中，仅在正式发布新版本时才修改。
 

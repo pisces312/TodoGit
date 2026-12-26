@@ -14,7 +14,6 @@ import com.pisces312.todogit.analytics.Firebase
 import com.pisces312.todogit.data.count
 import com.pisces312.todogit.data.dao.TaskDao
 import com.pisces312.todogit.injection.BaseWorker
-import com.pisces312.todogit.pebble.PebbleRefresher
 import com.pisces312.todogit.preferences.DefaultFilterProvider
 import com.pisces312.todogit.preferences.Preferences
 import com.pisces312.todogit.provider.TasksContentProvider
@@ -28,7 +27,6 @@ class ExternalRefreshWork @AssistedInject constructor(
     private val defaultFilterProvider: DefaultFilterProvider,
     private val taskDao: TaskDao,
     private val preferences: Preferences,
-    private val pebbleRefresher: PebbleRefresher,
 ) : BaseWorker(context, workerParams, firebase) {
 
     override suspend fun run(): Result {
@@ -43,7 +41,6 @@ class ExternalRefreshWork @AssistedInject constructor(
         } catch (e: Exception) {
             Timber.e(e)
         }
-        pebbleRefresher.refresh()
         return Result.success()
     }
 

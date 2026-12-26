@@ -68,9 +68,6 @@ import com.pisces312.todogit.jobs.WorkManager
 import com.pisces312.todogit.location.Geocoder
 import com.pisces312.todogit.location.LocationService
 import com.pisces312.todogit.notifications.Notifier
-import com.pisces312.todogit.pebble.PebbleMessageHandler
-import com.pisces312.todogit.pebble.PebbleRefresher
-import com.pisces312.todogit.pebble.PebbleService
 import com.pisces312.todogit.preferences.AppPreferences
 import com.pisces312.todogit.preferences.Preferences
 import com.pisces312.todogit.preferences.TasksPreferences
@@ -81,12 +78,8 @@ import com.pisces312.todogit.security.KeyStoreEncryption
 import com.pisces312.todogit.service.TaskCleanup
 import com.pisces312.todogit.service.TaskDeleter
 import com.pisces312.todogit.sync.SyncAdapters
-import com.pisces312.todogit.preferences.DefaultFilterProvider
-import com.pisces312.todogit.themes.ColorProvider
 import com.pisces312.todogit.compose.chips.ChipDataProvider
 import com.pisces312.todogit.tasklist.HeaderFormatter
-import com.pisces312.todogit.watch.WatchServiceLogic
-import com.todoroo.astrid.service.TaskCreator
 import kotlinx.serialization.json.Json
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -533,11 +526,6 @@ class ApplicationModule {
 
 
     @Provides
-    fun providesPebbleRefresher(
-        @ApplicationContext context: Context,
-    ) = PebbleRefresher(context)
-
-    @Provides
     @Singleton
     fun providesCaldavListCache(caldavDao: CaldavDao) = CaldavListCache(caldavDao)
 
@@ -553,49 +541,4 @@ class ApplicationModule {
         refreshBroadcaster: RefreshBroadcaster,
     ) = ChipDataProvider(caldavLists, tagDataDao, refreshBroadcaster)
 
-    @Provides
-    fun providesWatchServiceLogic(
-        taskDao: TaskDao,
-        taskSaver: TaskSaver,
-        preferences: Preferences,
-        taskCompleter: TaskCompleter,
-        headerFormatter: HeaderFormatter,
-        analytics: Analytics,
-        filterProvider: FilterProvider,
-        purchaseState: PurchaseState,
-        colorProvider: ColorProvider,
-        defaultFilterProvider: DefaultFilterProvider,
-        taskCreator: TaskCreator,
-        @ApplicationContext context: Context,
-    ) = WatchServiceLogic(
-        taskDao = taskDao,
-        taskSaver = taskSaver,
-        appPreferences = preferences,
-        taskCompleter = taskCompleter,
-        headerFormatter = headerFormatter,
-        analytics = analytics,
-        filterProvider = filterProvider,
-        purchaseState = purchaseState,
-        colorProvider = colorProvider,
-        defaultFilterProvider = defaultFilterProvider,
-        taskCreator = taskCreator,
-        context = context,
-    )
-
-    @Provides
-    fun providesPebbleMessageHandler(
-        watchServiceLogic: WatchServiceLogic,
-        firebase: Firebase,
-    ) = PebbleMessageHandler(
-        watchService = watchServiceLogic,
-        analytics = firebase,
-    )
-
-    @Provides
-    @Singleton
-    fun providesPebbleService(
-        @ApplicationContext context: Context,
-        messageHandler: PebbleMessageHandler,
-        @ApplicationScope scope: CoroutineScope,
-    ) = PebbleService(context, messageHandler, scope)
 }

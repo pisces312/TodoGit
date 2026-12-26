@@ -29,7 +29,6 @@ kotlin {
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.sqlite)
                 implementation(libs.androidx.ui.tooling.preview.android)
-                implementation(libs.pebblekit)
                 api(libs.ical4j)
                 api(libs.okhttp)
                 compileOnly(libs.slf4j.api)

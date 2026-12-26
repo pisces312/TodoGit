@@ -38,7 +38,6 @@ import kotlinx.coroutines.withContext
 import com.pisces312.todogit.billing.Inventory
 import com.pisces312.todogit.jobs.WorkManager
 import com.pisces312.todogit.location.LocationService
-import com.pisces312.todogit.pebble.PebbleService
 import com.pisces312.todogit.preferences.Preferences
 import com.pisces312.todogit.preferences.TasksPreferences
 import com.pisces312.todogit.receivers.ExternalRefreshWork
@@ -63,7 +62,6 @@ class TasksApplication : Application(), Configuration.Provider {
     @Inject lateinit var upgrader: Lazy<Upgrader>
     @Inject lateinit var workManager: Lazy<WorkManager>
     @Inject lateinit var locationService: Lazy<LocationService>
-    @Inject lateinit var pebbleService: PebbleService
     @Inject lateinit var gitWorkingTreeMirror: com.pisces312.todogit.backup.GitWorkingTreeMirror
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -173,7 +171,6 @@ class TasksApplication : Application(), Configuration.Provider {
             scheduleRefresh()
         }
         locationService.get().registerAllGeofences()
-        pebbleService.register()
     }
 
     override val workManagerConfiguration: Configuration

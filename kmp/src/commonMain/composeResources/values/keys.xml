@@ -21,7 +21,6 @@
     <string name="mcp_server" translatable="false">MCP server</string>
     <string name="android" translatable="false">Android</string>
     <string name="ios" translatable="false">iOS</string>
-    <string name="pebble" translatable="false">Pebble</string>
     <string name="etesync" translatable="false">EteSync</string>
     <string name="gtasks_GPr_header" translatable="false">Google Tasks</string>
     <string name="microsoft" translatable="false">Microsoft To&#xA0;Do</string>
@@ -32,7 +31,6 @@
     <string name="pricing_cloud_monthly_price" translatable="false">$2.99</string>
     <string name="pricing_cloud_annual_total" translatable="false">$29.99</string>
     <string name="pricing_nyp_min_price" translatable="false">$0.99</string>
-    <string name="event_pebble" translatable="false">pebble</string>
     <string name="param_device_model" translatable="false">device_model</string>
     <string name="not_available_desktop" translatable="false">🚧 UNDER CONSTRUCTION 🚧</string>
     <string name="debug_unlock_pro" translatable="false">Unlock pro</string>

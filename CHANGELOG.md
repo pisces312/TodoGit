@@ -168,7 +168,6 @@ Update translations:
 
 Android:
   * OpenTask query hardening - @toxicphreAK [#4539](https://github.com/tasks/tasks/pull/4539)
-  * Collapsed grouping fix for Pebble watches
 
 Update translations:
   * Bulgarian - 109247019824
@@ -193,7 +192,6 @@ Desktop:
 
 Android:
   * Disable swipe-to-snooze for location reminders
-  * Pagination improvements for Pebble watches
   * 'Show checkboxes' widget option refreshes immediately [#4494](https://github.com/tasks/tasks/issues/4494)
 
 Update translations:

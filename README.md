@@ -118,8 +118,7 @@ Settings → Git Sync**.
 
 Release builds are signed via environment variables (`KEY_STORE_LOCATION`, `KEY_ALIAS`,
 `KEY_STORE_PASSWORD`, `KEY_PASSWORD`); never commit secrets to the repository. See
-[`docs/build-and-environment.md`](docs/build-and-environment.md) for Android SDK, JDK 25,
-signing, unit tests, and lint commands.
+[`AGENTS.md`](AGENTS.md) for Android SDK, JDK 25, signing, unit tests, and lint commands.
 
 Version numbers live in `version.properties` (`VERSION_NAME` / `VERSION_CODE`) and are only
 bumped when cutting a release.
