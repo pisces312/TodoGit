@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="search">Search</string>
+    <string name="clear_search">Clear search</string>
+    <string name="close_search">Close search</string>
     <string name="search_no_results">No results</string>
     <string name="password_required">Password required</string>
     <string name="caldav_home_set_not_found">Home set not found</string>
@@ -18,7 +20,7 @@
     <string name="drawer_filters">Filters</string>
     <string name="drawer_tags">Tags</string>
     <string name="drawer_places">Places</string>
-    <string name="drawer_local_lists">Local lists</string>
+    <string name="drawer_local_lists">Task lists</string>
     <string name="tmrw">Tmrw</string>
     <string name="tomorrow_abbrev_lowercase">tmrw</string>
     <string name="tomorrow">Tomorrow</string>

@@ -75,7 +75,7 @@ import com.pisces312.todogit.billing.PurchaseActivityViewModel.Companion.EXTRA_S
 import com.pisces312.todogit.caldav.LocalListSettingsActivity.Companion.EXTRA_CALDAV_ACCOUNT
 import com.pisces312.todogit.caldav.LocalListSettingsActivity
 import com.pisces312.todogit.compose.drawer.DrawerItem
-import com.pisces312.todogit.compose.drawer.SearchButtonSize
+import com.pisces312.todogit.compose.drawer.DrawerToolbarHeight
 import com.pisces312.todogit.compose.drawer.TaskListDrawer
 import com.pisces312.todogit.data.listSettingsClass
 import com.pisces312.todogit.filters.Filter
@@ -134,9 +134,9 @@ fun HomeScreen(
     val isDetailVisible =
         navigator.scaffoldValue[ListDetailPaneScaffoldRole.Detail] == PaneAdaptedValue.Expanded
 
-    val searchButtonInset = (
+    val toolbarInset = (
         (BottomAppBarHeight - windowInsets.value.calculateBottomPadding())
-            .coerceAtLeast(SearchButtonSize) - SearchButtonSize
+            .coerceAtLeast(DrawerToolbarHeight) - DrawerToolbarHeight
         ) / 2
 
     val openTaskAppDialog = remember { mutableStateOf<com.pisces312.todogit.data.OpenTaskApp?>(null) }
@@ -309,13 +309,23 @@ fun HomeScreen(
                         }
                     }
                 },
+                onCreateList = {
+                    scope.launch {
+                        closeDrawer()
+                        val account = viewModel.getOrCreateLocalAccount()
+                        newList.launch(
+                            Intent(context, LocalListSettingsActivity::class.java)
+                                .putExtra(EXTRA_CALDAV_ACCOUNT, account)
+                        )
+                    }
+                },
                 onErrorClick = {
                     context.startActivity(Intent(context, MainPreferences::class.java))
                 },
                 onSignIn = {},
                 onSortModeChange = drawerViewModel::setSortMode,
                 onReorder = drawerViewModel::setManualOrder,
-                searchButtonInset = searchButtonInset,
+                toolbarInset = toolbarInset,
             )
 
             SystemBarScrim(

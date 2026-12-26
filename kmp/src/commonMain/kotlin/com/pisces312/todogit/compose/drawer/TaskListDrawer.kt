@@ -5,9 +5,7 @@ import com.pisces312.todogit.compose.components.SymbolIcon
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +34,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -94,6 +94,7 @@ import com.pisces312.todogit.data.AccountIcon
 import com.pisces312.todogit.data.composeIcon
 import com.pisces312.todogit.data.composeTitle
 import com.pisces312.todogit.data.entity.CaldavAccount
+import com.pisces312.todogit.filters.CaldavFilter
 import com.pisces312.todogit.filters.DrawerSortMode
 import com.pisces312.todogit.filters.Filter
 import com.pisces312.todogit.filters.FilterProvider
@@ -101,9 +102,6 @@ import com.pisces312.todogit.filters.NavigationDrawerSubheader
 import com.pisces312.todogit.compose.components.SearchBar
 import com.pisces312.todogit.compose.components.TasksIcon
 import com.pisces312.todogit.kmp.formatNumber
-import com.pisces312.todogit.themes.contentColor
-import com.pisces312.todogit.themes.ThemeColorSpring
-import com.pisces312.todogit.themes.rememberThemeColor
 import com.pisces312.todogit.themes.isDarkTheme
 import com.pisces312.todogit.themes.ColorTone
 import com.pisces312.todogit.themes.tonalColor
@@ -123,13 +121,9 @@ import todogit.kmp.generated.resources.sort_mode
 
 val DrawerItemInset = 8.dp
 
-val SearchButtonSize = 56.dp
+val DrawerToolbarHeight = 56.dp
 
-private val SearchButtonGap = 16.dp
-
-private val SortButtonSize = 48.dp
-
-private val SortButtonGap = 8.dp
+private val ToolbarGap = 16.dp
 
 @Composable
 fun TaskListDrawer(
@@ -138,6 +132,7 @@ fun TaskListDrawer(
     onQueryChange: (String) -> Unit,
     onClick: (DrawerItem) -> Unit,
     onAddClick: (DrawerItem.Header) -> Unit,
+    onCreateList: () -> Unit,
     onErrorClick: () -> Unit,
     onSignIn: () -> Unit = {},
     onSortModeChange: (DrawerSortMode) -> Unit = {},
@@ -145,7 +140,7 @@ fun TaskListDrawer(
     expanded: Boolean = true,
     onExpandDrawer: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
-    searchButtonInset: Dp = 16.dp,
+    toolbarInset: Dp = 16.dp,
 ) {
     // The query lives in the view model, not here. Where the sidebar is pinned to a rail the modal
     // sheet's copy of this drawer is composed alongside the sidebar's, and a local copy let the two
@@ -198,10 +193,8 @@ fun TaskListDrawer(
 
     val systemBarPadding = WindowInsets.systemBars.asPaddingValues()
     val bottomNavPadding = systemBarPadding.calculateBottomPadding()
-    val topGutter = systemBarPadding.calculateTopPadding() +
-            searchButtonInset +
-            if (expanded) SortButtonSize + SortButtonGap else 0.dp
-    val bottomGutter = searchButtonInset + SearchButtonSize + SearchButtonGap + bottomNavPadding
+    val topGutter = systemBarPadding.calculateTopPadding() + toolbarInset
+    val bottomGutter = toolbarInset + DrawerToolbarHeight + ToolbarGap + bottomNavPadding
     Box(
         modifier = Modifier
             .testTag(TestTags.NAVIGATION_DRAWER)
@@ -219,12 +212,17 @@ fun TaskListDrawer(
             verticalArrangement = arrangement,
         ) {
             itemsIndexed(items = renderedItems, key = { _, it -> it.key() }) { index, item ->
+                val previous = renderedItems.getOrNull(index - 1)
+                val next = renderedItems.getOrNull(index + 1)
+                val listRow = (item as? DrawerItem.Filter)?.filter is CaldavFilter
                 val isFirst = index == 0 ||
                         item is DrawerItem.Header ||
-                        item is DrawerItem.SignIn
+                        item is DrawerItem.SignIn ||
+                        (query.isBlank() && listRow && (previous as? DrawerItem.Filter)?.filter !is CaldavFilter)
                 val isLast = index == renderedItems.lastIndex ||
-                        renderedItems[index + 1] is DrawerItem.Header ||
-                        renderedItems[index + 1] is DrawerItem.SignIn
+                        next is DrawerItem.Header ||
+                        next is DrawerItem.SignIn ||
+                        (query.isBlank() && listRow != ((next as? DrawerItem.Filter)?.filter is CaldavFilter))
                 val cornerRadius = 16.dp
                 val shape = when {
                     isFirst && isLast -> RoundedCornerShape(cornerRadius)
@@ -325,77 +323,52 @@ fun TaskListDrawer(
                 }
             }
         }
-        if (expanded) {
-            DrawerSortButton(
-                sortMode = drawerState.sortMode,
-                onSortModeChange = onSortModeChange,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(
-                        top = systemBarPadding.calculateTopPadding(),
-                        end = DrawerItemInset,
-                    ),
-            )
-        }
         AnimatedVisibility(
             visible = expanded,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomEnd),
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-        SearchFab(
-            accentColor = rememberThemeColor(drawerState.selectedFilter?.tint ?: 0).primaryColor,
-            expanded = searchExpanded,
-            onExpandedChange = { searchRequested = it },
-            query = query,
-            onQueryChange = onQueryChange,
-            modifier = Modifier
-                .padding(bottom = searchButtonInset + bottomNavPadding),
-        )
+            DrawerToolbar(
+                searchExpanded = searchExpanded,
+                onSearchExpandedChange = { searchRequested = it },
+                query = query,
+                onQueryChange = onQueryChange,
+                sortMode = drawerState.sortMode,
+                onSortModeChange = onSortModeChange,
+                onCreateList = onCreateList,
+                modifier = Modifier.padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = toolbarInset + bottomNavPadding,
+                ),
+            )
         }
     }
 }
 
 @Composable
-private fun SearchFab(
-    accentColor: Int,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
+private fun DrawerToolbar(
+    searchExpanded: Boolean,
+    onSearchExpandedChange: (Boolean) -> Unit,
     query: String,
     onQueryChange: (String) -> Unit,
+    sortMode: DrawerSortMode,
+    onSortModeChange: (DrawerSortMode) -> Unit,
+    onCreateList: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusRequester = remember { FocusRequester() }
 
-    val containerColor by animateColorAsState(
-        targetValue = if (expanded) MaterialTheme.colorScheme.surfaceContainerHigh
-                      else Color(accentColor),
-        animationSpec = ThemeColorSpring,
-        label = "containerColor",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (expanded) MaterialTheme.colorScheme.onSurface
-                      else Color(contentColor(accentColor)),
-        animationSpec = ThemeColorSpring,
-        label = "contentColor",
-    )
-    val elevation by animateDpAsState(
-        targetValue = if (expanded) 0.dp else 6.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "elevation",
-    )
-
     Surface(
-        onClick = { if (!expanded) onExpandedChange(true) },
-        color = containerColor,
-        contentColor = contentColor,
-        shape = RoundedCornerShape(16.dp),
-        shadowElevation = elevation,
-        modifier = modifier.padding(horizontal = 16.dp),
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = CircleShape,
+        shadowElevation = 4.dp,
     ) {
         AnimatedContent(
-            targetState = expanded,
+            targetState = searchExpanded,
             transitionSpec = {
                 fadeIn(spring(stiffness = Spring.StiffnessMedium))
                     .togetherWith(fadeOut(spring(stiffness = Spring.StiffnessMedium)))
@@ -403,11 +376,12 @@ private fun SearchFab(
                         spring(stiffness = Spring.StiffnessMedium)
                     })
             },
-            contentAlignment = Alignment.CenterEnd,
+            contentAlignment = Alignment.Center,
         ) { isExpanded ->
             if (isExpanded) {
                 SearchBar(
                     modifier = Modifier
+                        .widthIn(max = 480.dp)
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
                     text = query,
@@ -417,27 +391,38 @@ private fun SearchFab(
                         if (query.isNotEmpty()) {
                             onQueryChange("")
                         } else {
-                            onExpandedChange(false)
+                            onSearchExpandedChange(false)
                         }
                     },
                     onSearchClicked = {},
+                    showCloseWhenEmpty = true,
                 )
             } else {
-                Box(
-                    modifier = Modifier.size(SearchButtonSize),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    modifier = Modifier.height(DrawerToolbarHeight).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SymbolIcon(
-                        name = TasksIcons.SEARCH,
-                        contentDescription = stringResource(Res.string.search),
-                    )
+                    IconButton(onClick = onCreateList) {
+                        SymbolIcon(
+                            name = TasksIcons.ADD,
+                            contentDescription = stringResource(Res.string.new_list),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    DrawerSortButton(sortMode, onSortModeChange)
+                    IconButton(onClick = { onSearchExpandedChange(true) }) {
+                        SymbolIcon(
+                            name = TasksIcons.SEARCH,
+                            contentDescription = stringResource(Res.string.search),
+                        )
+                    }
                 }
             }
         }
     }
 
-    LaunchedEffect(expanded) {
-        if (expanded) {
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
             delay(100)
             focusRequester.requestFocus()
         }
@@ -448,10 +433,9 @@ private fun SearchFab(
 private fun DrawerSortButton(
     sortMode: DrawerSortMode,
     onSortModeChange: (DrawerSortMode) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
+    Box {
         IconButton(onClick = { menuOpen = true }) {
             SymbolIcon(
                 name = TasksIcons.SWAP_VERT,

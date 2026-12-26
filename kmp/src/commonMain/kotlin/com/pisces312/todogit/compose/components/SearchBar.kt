@@ -23,6 +23,10 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
+import todogit.kmp.generated.resources.Res
+import todogit.kmp.generated.resources.clear_search
+import todogit.kmp.generated.resources.close_search
 
 val SEARCH_BAR_HEIGHT = 56.dp
 
@@ -34,6 +38,7 @@ fun SearchBar(
     placeHolder: String,
     onCloseClicked: () -> Unit,
     onSearchClicked: (String) -> Unit,
+    showCloseWhenEmpty: Boolean = false,
 ) {
     var canFocus by remember { mutableStateOf(false) }
     TextField(
@@ -63,10 +68,12 @@ fun SearchBar(
         },
         trailingIcon = {
             IconButton(onClick = { onCloseClicked() }) {
-                if (text.isNotBlank()) {
+                if (text.isNotEmpty() || showCloseWhenEmpty) {
                     SymbolIcon(
                         name = TasksIcons.CLEAR,
-                        contentDescription = null,
+                        contentDescription = stringResource(
+                            if (text.isEmpty()) Res.string.close_search else Res.string.clear_search
+                        ),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }

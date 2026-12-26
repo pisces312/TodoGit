@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="search">搜索</string>
+    <string name="clear_search">清除搜索内容</string>
+    <string name="close_search">关闭搜索</string>
     <string name="search_no_results">无结果</string>
     <string name="subscription_required_description">最低每年 1 美元解锁所有功能</string>
     <string name="filter_my_tasks">我的任务</string>
@@ -10,7 +12,7 @@
     <string name="filter_today">今天</string>
     <string name="filter_recently_modified">最近修改过的</string>
     <string name="default_list">默认清单</string>
-    <string name="drawer_local_lists">本地清单</string>
+    <string name="drawer_local_lists">任务清单</string>
     <string name="help_and_feedback">帮助和反馈</string>
     <string name="settings">设置</string>
     <string name="drawer_filters">过滤器</string>

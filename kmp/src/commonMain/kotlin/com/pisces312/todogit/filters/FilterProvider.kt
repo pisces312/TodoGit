@@ -68,7 +68,13 @@ class FilterProvider(
     }
 
     suspend fun drawerItems(sortMode: DrawerSortMode = DrawerSortMode.MANUAL): List<FilterListItem> =
-        getAllFilters(showCreate = true, hideUnused = true, showSignIn = true, sortMode = sortMode)
+        getAllFilters(
+            showCreate = true,
+            hideUnused = true,
+            showSignIn = true,
+            sortMode = sortMode,
+            showLocalListHeader = false,
+        )
 
     internal fun sortFilters(filters: List<Filter>, sortMode: DrawerSortMode): List<Filter> =
         filters.sortForDrawer(sortMode)
@@ -222,6 +228,7 @@ class FilterProvider(
         showCreateList: Boolean = showCreate,
         showSignIn: Boolean = false,
         sortMode: DrawerSortMode = DrawerSortMode.MANUAL,
+        showLocalListHeader: Boolean = true,
     ): List<FilterListItem> =
             if (showBuiltIn) {
                 arrayListOf(MyTasksFilter.create())
@@ -232,7 +239,7 @@ class FilterProvider(
                     .plus(addFilters(showCreate, showBuiltIn, forceExpand, sortMode))
                     .plus(addTags(showCreate, hideUnused, forceExpand, sortMode))
                     .plus(addPlaces(showCreate, hideUnused, forceExpand, sortMode))
-                    .plus(caldavFilters(showCreateList, forceExpand, showSignIn, sortMode))
+                    .plus(caldavFilters(showCreateList, forceExpand, showSignIn, sortMode, showLocalListHeader))
                     .toList()
                     .plusAllIf(TasksBuildConfig.DEBUG) { getDebugFilters() }
 
@@ -241,6 +248,7 @@ class FilterProvider(
         forceExpand: Boolean,
         showSignIn: Boolean = false,
         sortMode: DrawerSortMode = DrawerSortMode.MANUAL,
+        showLocalListHeader: Boolean = true,
     ): List<FilterListItem> {
         val accounts = caldavDao.getAccounts()
         val signIn = if (showSignIn) signInAccount(accounts) else emptyList()
@@ -252,6 +260,7 @@ class FilterProvider(
                 forceExpand = forceExpand,
                 subtitle = account.drawerSubtitle(multipleTypes),
                 sortMode = sortMode,
+                showHeader = showLocalListHeader || !account.isLocalList,
             )
         }
     }
@@ -275,8 +284,8 @@ class FilterProvider(
         hideCollapse: Boolean = false,
         subtitle: StringResource? = null,
         sortMode: DrawerSortMode = DrawerSortMode.MANUAL,
+        showHeader: Boolean = true,
     ): List<FilterListItem> {
-        val collapsed = !forceExpand && account.isCollapsed
         val children = caldavDao
             .getCaldavFilters(account.uuid!!)
             .map {
@@ -288,6 +297,9 @@ class FilterProvider(
                 )
             }
             .sortForDrawer(sortMode)
+        if (!showHeader) return children
+
+        val collapsed = !forceExpand && account.isCollapsed
         val openTaskApp = if (account.accountType == TYPE_OPENTASKS) {
             account.openTaskApp
         } else {

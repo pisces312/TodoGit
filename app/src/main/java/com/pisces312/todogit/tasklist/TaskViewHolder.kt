@@ -2,6 +2,7 @@ package com.pisces312.todogit.tasklist
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Paint
 import android.text.InputFilter
 import android.text.TextWatcher
@@ -83,6 +84,16 @@ class TaskViewHolder internal constructor(
     private val dateFormatter: DateFormatter,
 ) : RecyclerView.ViewHolder(binding.root) {
     private val row: ViewGroup = binding.row
+    private val inlineEditIndicator = binding.inlineEditIndicator.apply {
+        setBackgroundColor(theme.themeColor.primaryColor)
+    }
+    private val inlineEditBackground = ColorStateList.valueOf(
+        ColorUtils.blendARGB(
+            MaterialColors.getColor(row, android.R.attr.colorBackground),
+            theme.themeColor.primaryColor,
+            0.12f,
+        ),
+    )
     private val dueDate: TextView = binding.dueDate.apply {
         setOnClickListener { changeDueDate() }
     }
@@ -103,6 +114,12 @@ class TaskViewHolder internal constructor(
     private var titleEditorInputType = 0
     private var displayedTitleSource: String? = null
     private var inlineEditing = false
+        set(value) {
+            if (field == value) return
+            field = value
+            row.backgroundTintList = if (value) inlineEditBackground else null
+            inlineEditIndicator.visibility = if (value) View.VISIBLE else View.INVISIBLE
+        }
     private val openDetails = binding.openDetails.apply {
         setOnClickListener { onTrailingActionClick() }
     }

@@ -133,6 +133,14 @@
     </RelativeLayout>
 
     <View
+      android:id="@+id/inlineEditIndicator"
+      android:layout_width="3dp"
+      android:layout_height="match_parent"
+      android:layout_gravity="start"
+      android:importantForAccessibility="no"
+      android:visibility="invisible" />
+
+    <View
       style="@style/horizontal_divider"
       android:visibility="?attr/horizontal_divider_visibility"
       android:layout_gravity="bottom" />
