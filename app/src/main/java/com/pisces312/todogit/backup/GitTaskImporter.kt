@@ -20,6 +20,8 @@ import com.pisces312.todogit.data.dao.UserActivityDao
 import com.pisces312.todogit.data.entity.Attachment
 import com.pisces312.todogit.data.entity.CaldavCalendar
 import com.pisces312.todogit.data.entity.CaldavTask
+import com.pisces312.todogit.data.entity.Tag
+import com.pisces312.todogit.data.entity.TagData
 import com.pisces312.todogit.data.entity.Task
 import com.pisces312.todogit.service.TaskDeleter
 import timber.log.Timber
@@ -56,29 +58,38 @@ class GitTaskImporter @Inject constructor(
 
     /**
      * Import a single tasks/<uuid>.json into local DB.
+     * The task is matched strictly by UUID (`tasks.remoteId`), never by title/name.
+     * @param expectedUuid the uuid from the file name (`tasks/<uuid>.json`); takes precedence over body.
      * @param skipIfLocalNewer when true (initial reconciliation), skip if local copy has a newer modificationDate.
      * @return true when local DB was updated (or tombstone applied), false when skipped or invalid.
      */
-    suspend fun importTaskFile(content: String, skipIfLocalNewer: Boolean = false): Boolean =
-        withContext(Dispatchers.IO) {
-            val backup = try {
-                lenientJson.decodeFromString(TaskBackup.serializer(), content)
-            } catch (e: Exception) {
-                tag().e(e, "Failed to parse task file")
-                return@withContext false
-            }
-            applyTaskBackup(backup, skipIfLocalNewer)
+    suspend fun importTaskFile(
+        content: String,
+        expectedUuid: String? = null,
+        skipIfLocalNewer: Boolean = false,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val backup = try {
+            lenientJson.decodeFromString(TaskBackup.serializer(), content)
+        } catch (e: Exception) {
+            tag().e(e, "Failed to parse task file")
+            return@withContext false
         }
+        applyTaskBackup(backup, expectedUuid, skipIfLocalNewer)
+    }
 
-    private suspend fun applyTaskBackup(backup: TaskBackup, skipIfLocalNewer: Boolean): Boolean =
+    private suspend fun applyTaskBackup(
+        backup: TaskBackup,
+        expectedUuid: String?,
+        skipIfLocalNewer: Boolean,
+    ): Boolean =
         database.useWriterConnection { transactor ->
             transactor.immediateTransaction {
                 val remoteTask = backup.task
-                val uuid = remoteTask.uuid
-                if (uuid.isBlank()) {
-                    tag().w("Task backup has blank uuid, skipping")
-                    return@immediateTransaction false
-                }
+                // Stable UUID: prefer tasks/<uuid>.json file name key, then task.remoteId; never use Task.NO_UUID ("0").
+                val uuid = sequenceOf(expectedUuid, remoteTask.remoteId)
+                    .mapNotNull { candidate -> candidate?.trim()?.takeIf { !Task.isUuidEmpty(it) } }
+                    .firstOrNull()
+                    ?: UUIDHelper.newUUID()
                 val existing = taskDao.fetch(uuid)
                 if (skipIfLocalNewer && existing != null && existing.modificationDate >= remoteTask.modificationDate) {
                     return@immediateTransaction false
@@ -89,6 +100,8 @@ class GitTaskImporter @Inject constructor(
                 if (remoteTask.deletionDate > 0L) {
                     if (existing == null) return@immediateTransaction false
                     val tomb = existing.copy(
+                        id = existing.id,
+                        remoteId = uuid,
                         deletionDate = remoteTask.deletionDate,
                         modificationDate = remoteTask.modificationDate,
                     )
@@ -99,22 +112,22 @@ class GitTaskImporter @Inject constructor(
                     return@immediateTransaction true
                 }
 
-                val resolvedParentId = backup.parentUuid?.let { parentUuid ->
-                    taskDao.fetch(parentUuid)?.id
-                } ?: existing?.parent ?: 0L
+                val resolvedParentId = backup.parentUuid
+                    ?.takeIf { !Task.isUuidEmpty(it) }
+                    ?.let { parentUuid -> taskDao.fetch(parentUuid)?.id }
+                    ?: existing?.parent ?: 0L
 
                 val taskId: Long
-                val taskForLinks: Task
                 if (existing != null) {
-                    val toSave = remoteTask.copy(id = existing.id, parent = resolvedParentId)
+                    val toSave = remoteTask.copy(id = existing.id, remoteId = uuid, parent = resolvedParentId)
                     toSave.suppressRefresh()
                     toSave.suppressSync()
                     taskDao.update(toSave, original = existing, updateTimestamp = false, markDirty = false)
                     taskId = existing.id
-                    taskForLinks = toSave
                 } else {
                     val toSave = remoteTask.copy(
                         id = Task.NO_ID,
+                        remoteId = uuid,
                         parent = resolvedParentId,
                         creationDate = if (remoteTask.creationDate > 0L) remoteTask.creationDate else remoteTask.modificationDate,
                         modificationDate = if (remoteTask.modificationDate > 0L) remoteTask.modificationDate else remoteTask.creationDate,
@@ -122,7 +135,6 @@ class GitTaskImporter @Inject constructor(
                     toSave.suppressRefresh()
                     toSave.suppressSync()
                     taskId = taskDao.createNew(toSave)
-                    taskForLinks = toSave
                 }
 
                 // Maintain task <-> list link in caldav_tasks
@@ -141,10 +153,46 @@ class GitTaskImporter @Inject constructor(
                     .map { it.copy(id = 0L, task = taskId) }
                 if (newAlarms.isNotEmpty()) alarmDao.insert(newAlarms)
 
-                val tagNames = backup.tags.orEmpty()
-                    .mapNotNull { it.name?.trim()?.takeIf { name -> name.isNotEmpty() } }
-                    .distinct()
-                tagDao.applyTags(taskForLinks, tagNames)
+                // Tags are linked by tagUid (= TagData.remoteId UUID) and that exact UUID is stored in
+                // both `tagdata.remoteId` and `tags.tag_uid`. Never associate by name when tagUid is present.
+                val desiredTags = LinkedHashMap<String, String>() // tagUid -> display name
+                for (ref in backup.tags.orEmpty()) {
+                    val refUid = ref.tagUid?.takeIf { !Task.isUuidEmpty(it) }
+                    if (refUid != null) {
+                        val existingTag = tagDataDao.getByUuid(refUid)
+                        val resolvedTag = when {
+                            existingTag != null -> existingTag
+                            !ref.name.isNullOrBlank() -> upsertTagDefinition(
+                                TagData(remoteId = refUid, name = ref.name!!.trim())
+                            )
+                            else -> null
+                        }
+                        val uid = resolvedTag?.remoteId
+                        if (!uid.isNullOrBlank()) {
+                            desiredTags.putIfAbsent(uid, resolvedTag.name.orEmpty())
+                        }
+                    } else {
+                        // Compatibility fallback ONLY for intermediate backups that omitted tagUid:
+                        // resolve TagData by name there, but still store its UUID in tags.tag_uid.
+                        val name = ref.name?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                        val td = tagDataDao.getOrCreateTag(name)
+                        val uid = td.remoteId
+                        if (!uid.isNullOrBlank()) {
+                            desiredTags.putIfAbsent(uid, td.name.orEmpty())
+                        }
+                    }
+                }
+                val existingTagRefs = tagDao.getTagsForTask(taskId)
+                if (existingTagRefs.isNotEmpty()) {
+                    tagDao.delete(existingTagRefs)
+                }
+                if (desiredTags.isNotEmpty()) {
+                    tagDao.insert(
+                        desiredTags.map { (uid, name) ->
+                            Tag(task = taskId, taskUid = uuid, name = name, tagUid = uid)
+                        }
+                    )
+                }
 
                 val existingGeo = locationDao.getGeofencesForTask(taskId)
                 existingGeo.forEach { locationDao.delete(it) }
@@ -245,8 +293,108 @@ class GitTaskImporter @Inject constructor(
         true
     }
 
+    /** Upsert a single tags/<uuid>.json into local DB, persisting its exact UUID (`remoteId`). */
+    suspend fun importTagFile(content: String): Boolean = importTagFiles(listOf(content)) > 0
+
+    /** Batch upsert tag definition files in one writer transaction; returns number imported. */
+    suspend fun importTagFiles(contents: List<String>): Int = withContext(Dispatchers.IO) {
+        if (contents.isEmpty()) return@withContext 0
+        val parsed = contents.mapNotNull { content ->
+            try {
+                lenientJson.decodeFromString(TagData.serializer(), content)
+            } catch (e: Exception) {
+                tag().e(e, "Failed to parse tag file")
+                null
+            }
+        }
+        database.useWriterConnection { transactor ->
+            transactor.immediateTransaction {
+                var count = 0
+                for (tagData in parsed) {
+                    if (upsertTagDefinition(tagData) != null) count++
+                }
+                count
+            }
+        }
+    }
+
+    /**
+     * Upsert a tag definition so `tagdata` stores the exact incoming `remoteId` UUID, and task cross-refs
+     * (`tags.tag_uid`) point at that UUID.
+     *
+     * The table enforces `UNIQUE(normalized_name)`. If another `tagdata` row already holds the same tag name
+     * under a different UUID (e.g. independently created on two devices offline), re-point its task cross-refs
+     * to this canonical UUID and converge both rows onto this UUID. This keeps `tags.tag_uid == TagData.remoteId`,
+     * avoids UNIQUE constraint crashes, and prevents tagUid ping-pong between devices.
+     *
+     * Must be called inside a Room writer transaction.
+     */
+    private suspend fun upsertTagDefinition(incoming: TagData): TagData? {
+        val uuid = incoming.remoteId?.takeIf { !Task.isUuidEmpty(it) } ?: return null
+        val name = incoming.name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val clean = incoming.copy(id = null, remoteId = uuid, name = name)
+        val gitMirrorDao = database.gitMirrorDao()
+
+        val existingByUuid = tagDataDao.getByUuid(uuid)
+        val clashByName = tagDataDao.getTagByName(name)
+
+        // Case A: a different tagdata row currently holds this normalized name.
+        if (clashByName != null && clashByName.remoteId != uuid) {
+            val clashId = clashByName.id
+            val oldUuid = clashByName.remoteId
+            if (!oldUuid.isNullOrBlank()) {
+                gitMirrorDao.reassignTagUid(oldUuid, uuid)
+            }
+            if (existingByUuid != null && clashId != null && existingByUuid.id != clashId) {
+                // The uuid row already exists under another name: drop the duplicate name-holder row
+                // (its task cross-refs were just re-pointed to uuid above) and update the uuid row.
+                gitMirrorDao.deleteTagDataRowById(clashId)
+                tagDataDao.update(clean.copy(id = existingByUuid.id))
+            } else if (clashId != null) {
+                tagDataDao.update(clean.copy(id = clashId))
+            } else {
+                tagDataDao.insert(clean)
+            }
+            tagDao.rename(uuid, name)
+            return tagDataDao.getByUuid(uuid)
+        }
+
+        // Case B: row with this UUID already exists and name is free.
+        if (existingByUuid != null) {
+            val nameChanged = existingByUuid.name != name
+            if (nameChanged || existingByUuid.color != clean.color ||
+                existingByUuid.icon != clean.icon || existingByUuid.order != clean.order ||
+                existingByUuid.tagOrdering != clean.tagOrdering
+            ) {
+                tagDataDao.update(clean.copy(id = existingByUuid.id))
+                if (nameChanged) {
+                    tagDao.rename(uuid, name)
+                }
+            }
+            return tagDataDao.getByUuid(uuid) ?: existingByUuid
+        }
+
+        // Case C: brand new UUID, no name clash -> insert storing exact remoteId UUID.
+        tagDataDao.insert(clean)
+        return tagDataDao.getByUuid(uuid)
+    }
+
+    /** Remove a tag definition by UUID (remote tags/<uuid>.json deleted); unlinks tag from tasks via tagDataDao. */
+    suspend fun deleteTagByUuid(uuid: String) = withContext(Dispatchers.IO) {
+        if (Task.isUuidEmpty(uuid)) return@withContext
+        database.useWriterConnection { transactor ->
+            transactor.immediateTransaction {
+                tagDataDao.getByUuid(uuid)?.let { existing ->
+                    tagDataDao.delete(existing)
+                    tag().i("Deleted local tag $uuid (${existing.name})")
+                }
+            }
+        }
+    }
+
     /** Delete the local task with the given uuid (remote side removed the task file). */
     suspend fun deleteTaskByUuid(uuid: String) = withContext(Dispatchers.IO) {
+        if (Task.isUuidEmpty(uuid)) return@withContext
         taskDao.fetch(uuid)?.let {
             tag().i("Deleting local task $uuid (id=${it.id})")
             taskDeleter.delete(it.id)

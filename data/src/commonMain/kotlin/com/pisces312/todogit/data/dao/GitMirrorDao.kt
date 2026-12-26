@@ -34,8 +34,16 @@ interface GitMirrorDao {
     @Query("SELECT task AS localId, (time || ':' || type || ':' || repeat || ':' || `interval`) AS sig FROM alarms")
     suspend fun alarmStamps(): List<GitChildStamp>
 
-    @Query("SELECT task AS localId, COALESCE(name, '') AS sig FROM tags")
+    @Query("SELECT task AS localId, (COALESCE(tag_uid, '') || ':' || COALESCE(name, '')) AS sig FROM tags")
     suspend fun tagStamps(): List<GitChildStamp>
+
+    /** Re-point tag cross-refs from one tag UUID to another (used when unifying independently created tags). */
+    @Query("UPDATE tags SET tag_uid = :newTagUid WHERE tag_uid = :oldTagUid")
+    suspend fun reassignTagUid(oldTagUid: String, newTagUid: String): Int
+
+    /** Remove a tagdata row by its local PK without touching cross-refs or dirty flags. */
+    @Query("DELETE FROM tagdata WHERE _id = :id")
+    suspend fun deleteTagDataRowById(id: Long)
 
     @Query("SELECT task AS localId, (COALESCE(place, '') || ':' || arrival || ':' || departure) AS sig FROM geofences")
     suspend fun geofenceStamps(): List<GitChildStamp>

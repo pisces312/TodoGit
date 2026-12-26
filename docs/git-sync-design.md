@@ -43,14 +43,19 @@ setPaused(true) + GitRepoLock.withLock（全程排他）
 finally: setPaused(false)（若有 pendingFlush 自动补刷）
 ```
 
+### 3. 底部同步进度条展示与退出（`TaskListFragment`）
+- 运行中：收起显示当前主要步骤，点标题展开完整同步日志（可复制/分享）；点 `×` 仅隐藏本轮运行中的面板，下一轮新同步自动复位显示。
+- **同步成功且收起**：3 秒后自动消失；若用户已展开查看日志则不自动收起消失，点「确定」或 `×` 关闭。
+- **同步失败（`failedStep != null`）**：**自动展开日志详情**，且**永不自动消失**——即使用户随后手动折叠标题栏，面板也继续保留，必须等用户点击 `×` 或「确定」手动关闭。
+
 ## 三、文件存储路径
 
 | 路径 | 用途 |
 |---|---|
 | `context.filesDir/git-sync/` | Git 仓库根目录（clone 目标、常驻工作区） |
-| `context.filesDir/git-sync/tasks/<uuid>.json` | 每任务一文件（内嵌 alarms/geofences/tag names/comments/attachments + `listUuid`/`parentUuid`；墓碑只含 `task`+`listUuid`） |
-| `context.filesDir/git-sync/lists/<uuid>.json` | 清单定义（剔除 `account`/`ctag`/`url`/`lastSync`） |
-| `context.filesDir/git-sync/tags/<sha256>.json` | 标签定义（文件名是规范化名称的 SHA-256，剔除随机 `remoteId`） |
+| `context.filesDir/git-sync/tasks/<uuid>.json` | 每任务一文件（内嵌 alarms/geofences/tag refs `{name, tagUid}`/comments/attachments + `listUuid`/`parentUuid`；墓碑只含 `task`+`listUuid`） |
+| `context.filesDir/git-sync/lists/<uuid>.json` | 清单定义（文件名与 JSON `uuid` 一致，剔除 `account`/`ctag`/`url`/`lastSync`） |
+| `context.filesDir/git-sync/tags/<uuid>.json` | 标签定义（文件名与 JSON `remoteId` 均为 `TagData.remoteId` UUID） |
 | `context.filesDir/git-sync/places/`、`accounts/` | 地点、本地账户定义（`accounts` 剔除 `lastSync`） |
 | `context.filesDir/git-sync/meta/` | `manifest.json`（format=2, epoch）、`filters.json`、`task-list-metadata.json`、`task-attachments.json` |
 | `context.filesDir/git-sync-mirror-ledger.json` | 镜像器私有账本（记录本机写过的实体键，防误删远端克隆文件） |
@@ -164,8 +169,14 @@ class GitTransportCallback(
 
 `GitJsonExporter` 的输出必须满足“**序列化 → 导入另一台设备 DB → 再序列化 = 字节完全一致**”，否则不同步每次 pull 都会把本地再编码差异当改动反复 commit，造成双端乒乓覆盖。为此：
 
-- 任务顶层只写 `task`（`Task.serializer()`，`remoteId` 为跨设备主键）、`listUuid`、`parentUuid`，以及 `alarms`/`geofences`/`tags`/`comments`/`attachments` 数组（子项先排序）。
-- **标签只导出 `name`**（构造 `Tag(name = ...)`，`tagUid` 默认 null 省略）；本机 `tags.tag_uid` 是 `tagdata.remoteId`，各设备随机生成，导出它必然乒乓。
+- **任务 UUID 创建时分配并写入对方 DB**：`Task.remoteId` 默认 `UUIDHelper.newUUID()`，`TaskCreator`/`createBlankTask`/`TaskDuplicator` 创建时即分配，`TaskDao.createNew`/`update` 兜底保证非空且非 `"0"`（`NO_UUID`）；镜像器启动 flush 也会自愈历史空 `remoteId` 行。导入时以文件名 `tasks/<uuid>.json` 的 UUID 或 `task.remoteId` 为准**显式写入 `tasks.remoteId`**（绝不写 `"0"`），只按 `taskDao.fetch(uuid)` 匹配已有任务，**绝不按 title/名称关联**。清单 UUID（`lists/<uuid>.json` → `caldav_lists.uuid`）同理原样保留（仅 `account` 映射为本机 `TYPE_LOCAL` 账户）。
+- **任务顶层键**：`task`（`Task.serializer()`，`remoteId` 为跨设备 UUID）、`listUuid`、`parentUuid`，以及 `alarms`/`geofences`/`tags`/`comments`/`attachments` 数组（子项先排序）。
+- **标签也按 UUID 关联（绝不按名字关联）**：`tags` 数组元素为 `{name, tagUid}`，其中 `tagUid` = `TagData.remoteId`（跨设备稳定 UUID，`tags.tag_uid` 与 `tagdata.remoteId` 存的都是它）；从 `tagDataDao.getTagDataForTask` 取值保证 `name` 为最新规范名称并按 `tagUid` 排序。导入时：
+  - 先导入 `tags/<uuid>.json`（`applyMergedFilesToDb` 顺序：`list upsert → tag upsert/delete → task upsert → parentLinks → task delete → list delete`，初始对账与冲突解决 `THEIRS` 分支同样先清单/标签再任务）；
+  - `upsertTagDefinition` 保证 `tagdata` 中存在 `remoteId == uuid` 的行：若同名（`UNIQUE(normalized_name)`）被另一 UUID 的行占用（如两台设备离线各自建了同名标签），把该旧行的任务 cross-ref（`tags.tag_uid`）整体迁移到目标 UUID 并收敛到目标 UUID，避免唯一索引冲突和 tagUid 乒乓；
+  - 标签重命名沿用同一 UUID 原地更新 `tagdata.name` 并通过 `tagDao.rename` 更新关联显示名；
+  - 任务内 cross-ref 直接替换为精确 `(tagUid, name)`（不走 `applyTags(names)` 按名字查建）；仅当 ref 缺 `tagUid`（早期中间版本文件）时兼容回退；
+  - 旧版 64 位十六进制 sha256 文件名标签文件在同步时由 `cleanupLegacyTagFiles()` 自动清理。
 - **绝不导出 `caldavTasks` 与 `vtodo`**：`caldavTasks` 含本机 `cd_remote_id`/`etag`/`isMoved` 等；`vtodo` 来自按本机账户 UUID 和本机 `cd_remote_id` 寻址的本地磁盘缓存，跨设备读不到会忽有忽无。
 - **墓碑（`deletionDate > 0`）只输出 `task` + `listUuid`**，不输出子表数组，避免本地异步清理时机改变 JSON 字节。
 - `lists/<uuid>.json` 剔除 `account`、`ctag`、`url`、`lastSync`。
@@ -176,7 +187,7 @@ class GitTransportCallback(
 | 用途 | 用户手动备份/恢复 JSON 文件 | Git 同步的工作区镜像格式 |
 | 文件粒度 | 单文件包含全部实体 | 一任务/清单/标签一文件 |
 | 关联表达 | 依赖 `caldavTasks` 行 | 用稳定的 `listUuid` / `parentUuid` |
-| 设备私有字段 | 备份场景需要保留恢复 | 一律剔除（`account`、`tagUid`、`vtodo` 等） |
+| 设备私有字段 | 备份场景需要保留恢复 | 剔除本机私有项（`account`、`caldavTasks`/`vtodo`、本机自增 `_id` 等）；保留跨设备 UUID（`task.remoteId`、`tagUid`） |
 
 ## 八、依赖
 

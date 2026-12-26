@@ -220,6 +220,9 @@ FROM recursive_tasks
                 task.order = it.order
             }
         }
+        if (Task.isUuidEmpty(task.remoteId)) {
+            task.remoteId = UUIDHelper.newUUID()
+        }
         if (updateTimestamp && (!task.insignificantChange(original) || task.checkTransitory(SYNC_TAGS, SYNC_ALARMS, SYNC_LOCATION))) {
             task.modificationDate = DateTimeUtils2.currentTimeMillis()
         }

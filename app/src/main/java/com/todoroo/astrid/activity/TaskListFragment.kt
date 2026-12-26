@@ -242,6 +242,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     private var onClickMenu: () -> Unit = {}
     private lateinit var binding: FragmentTaskListBinding
     private var syncStepsExpanded = false
+    private var failureAutoExpandedForRun = false
     private var syncDismissedForCurrentRun = false
     private var syncProgressHideJob: Job? = null
     private var lastSyncProgress: GitSyncProgress? = null
@@ -606,6 +607,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                             (lastSyncProgress == null || lastSyncProgress?.finished == true)
                         if (newRunStarted) {
                             syncStepsExpanded = false
+                            failureAutoExpandedForRun = false
                             syncDismissedForCurrentRun = false
                         }
                         lastSyncProgress = progress
@@ -1115,6 +1117,7 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
             container.isVisible = false
             if (progress == null) {
                 syncProgressHideJob?.cancel()
+                failureAutoExpandedForRun = false
             }
             return
         }
@@ -1122,6 +1125,11 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         syncProgressHideJob?.cancel()
 
         val failed = progress.failedStep
+        if (failed != null && !failureAutoExpandedForRun) {
+            // Auto-expand logs on failure; panel then stays until manually dismissed
+            failureAutoExpandedForRun = true
+            syncStepsExpanded = true
+        }
         val bar = binding.syncProgressBar
         bar.max = progress.steps.size.coerceAtLeast(1)
         val progressValue = if (progress.finished && failed == null) bar.max else progress.completedCount
@@ -1159,10 +1167,10 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
             renderSyncLogs()
         }
 
-        if (progress.finished && !syncStepsExpanded) {
-            val hideAfterMs = if (failed != null) 15_000L else 3_000L
+        // Failures never auto-dismiss: user closes via × or OK even if they collapse the log panel.
+        if (progress.finished && failed == null && !syncStepsExpanded) {
             syncProgressHideJob = viewLifecycleOwner.lifecycleScope.launch {
-                delay(hideAfterMs)
+                delay(3_000L)
                 gitSyncEvents.clearProgress()
             }
         }

@@ -54,8 +54,12 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
    - 常规同步**禁止**调 `GitJsonExporter.exportTo`（它会清空重建目录）或 `reset --hard` 冲掉未提交工作区；
      工作区删除只限镜像账本记录过且已从 DB 物理删除的 UUID 文件。
    - `GitRepoLock` 不可重入：`syncToGit`/`resolveConflicts`/`flushNow` 包装锁内只能调对应 `*Locked`/`*UnderLock` 方法。
-   - Git JSON 必须跨设备字节收敛：任务不导出 `caldavTasks`/`vtodo`/`tagUid`（标签只写 `name`），墓碑只写
-     `task`+`listUuid`；导入 DB 必须用 `taskDao.update(..., updateTimestamp = false)` 保留远端 `modified`。
+   - **UUID 关联铁律**：任务 UUID 即 `tasks.remoteId`（创建时分配，`TaskDao.createNew`/`update` 兜底非空且非 `"0"`），
+     同步到另一台设备必须把该 UUID 原样写进对方 DB `tasks.remoteId`（导入以文件名 UUID/`remoteId` 为准，只按 UUID 查找），
+     **绝不按 title/名称关联任务**；标签也按 UUID 关联——任务 `tags` 带 `tagUid`（=`TagData.remoteId`），
+     `tags/<uuid>.json` 文件名与 JSON `remoteId` 一致并**先于任务导入**，标签名只是显示字段，不按名字关联。
+   - Git JSON 必须跨设备字节收敛：任务不导出 `caldavTasks`/`vtodo`，墓碑只写 `task`+`listUuid`；导入 DB 必须用
+     `taskDao.update(..., updateTimestamp = false)` 保留远端 `modified`。
    - Kotlin 块注释支持嵌套：KDoc/注释里**严禁出现 `/*` 相邻字符**（例如 `` `meta/*.json` `` 的 `/*` 会开启内层注释
      把后半文件吞掉，报 `Missing '}'` 和 EOF `Unclosed comment`）。
 

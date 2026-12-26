@@ -2,8 +2,10 @@ package com.pisces312.todogit.backup
 
 import android.content.Context
 import com.pisces312.todogit.R
+import com.pisces312.todogit.data.UUIDHelper
 import com.pisces312.todogit.data.dao.GitChildStamp
 import com.pisces312.todogit.data.db.Database
+import com.pisces312.todogit.data.entity.Task
 import com.pisces312.todogit.preferences.Preferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -157,7 +159,21 @@ class GitWorkingTreeMirror @Inject constructor(
 
         // 1. Tasks: compute cheap collision-resistant 64-bit signature per uuid from projection rows
         val gitMirrorDao = database.gitMirrorDao()
-        val taskRows = gitMirrorDao.taskStamps()
+        var taskRows = gitMirrorDao.taskStamps()
+        val missingUuidRows = taskRows.filter { Task.isUuidEmpty(it.uuid) }
+        if (missingUuidRows.isNotEmpty()) {
+            // Self-heal legacy rows with null / "0" remoteId so every task has a stable UUID stored in DB.
+            for (row in missingUuidRows) {
+                val task = database.taskDao().fetch(row.localId) ?: continue
+                if (Task.isUuidEmpty(task.remoteId)) {
+                    task.remoteId = UUIDHelper.newUUID()
+                    task.suppressRefresh()
+                    task.suppressSync()
+                    database.taskDao().update(task, updateTimestamp = false, markDirty = false)
+                }
+            }
+            taskRows = gitMirrorDao.taskStamps()
+        }
         val taskSigByLocalId = HashMap<Long, Long>(taskRows.size)
         for (row in taskRows) {
             if (!row.uuid.isNullOrBlank()) {
@@ -252,11 +268,12 @@ class GitWorkingTreeMirror @Inject constructor(
             if (file.exists() && file.delete()) deleted++
         }
 
-        // 3. Tags / places / accounts
-        val tagDataList = database.tagDataDao().getAll().sortedBy { it.normalizedName }
+        // 3. Tags / places / accounts (tag files keyed by TagData.remoteId UUID)
+        val tagEntries = database.tagDataDao().getAll()
+            .mapNotNull { td -> td.remoteId?.takeIf { it.isNotBlank() }?.let { gitJsonExporter.tagFileKey(it) to td } }
+            .sortedBy { it.first }
         val tagKeys = HashSet<String>()
-        for (td in tagDataList) {
-            val key = gitJsonExporter.tagFileKey(td.name)
+        for ((key, td) in tagEntries) {
             tagKeys.add(key)
             if (writeIfChanged(File(tagsDir, "$key.json"), gitJsonExporter.buildTagJson(td))) {
                 written++

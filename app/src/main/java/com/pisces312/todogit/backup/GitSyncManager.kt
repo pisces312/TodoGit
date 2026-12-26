@@ -282,6 +282,7 @@ class GitSyncManager @Inject constructor(
 
                 // 3. Exporting = incremental reconciliation of working tree with (post-import) DB
                 stepBegin(GitSyncStep.EXPORTING)
+                cleanupLegacyTagFiles()
                 val stats = gitWorkingTreeMirror.flushUnderLock()
                 tag().i(
                     "Incremental file sync: ${stats.written} file(s) written, ${stats.deleted} removed, " +
@@ -460,6 +461,8 @@ class GitSyncManager @Inject constructor(
 
         val listUpsertPaths = linkedSetOf<String>()
         val listDeletedUuids = linkedSetOf<String>()
+        val tagUpsertPaths = linkedSetOf<String>()
+        val tagDeletedUuids = linkedSetOf<String>()
         val taskUpsertPaths = linkedSetOf<String>()
         val taskDeletedUuids = linkedSetOf<String>()
 
@@ -470,6 +473,8 @@ class GitSyncManager @Inject constructor(
                     when {
                         p.startsWith(GitJsonExporter.LISTS_DIR + "/") && p.endsWith(".json") ->
                             listDeletedUuids += pathToFileKey(p, GitJsonExporter.LISTS_DIR)
+                        p.startsWith(GitJsonExporter.TAGS_DIR + "/") && p.endsWith(".json") ->
+                            tagDeletedUuids += pathToFileKey(p, GitJsonExporter.TAGS_DIR)
                         p.startsWith(GitJsonExporter.TASKS_DIR + "/") && p.endsWith(".json") ->
                             taskDeletedUuids += pathToFileKey(p, GitJsonExporter.TASKS_DIR)
                     }
@@ -479,6 +484,8 @@ class GitSyncManager @Inject constructor(
                     when {
                         p.startsWith(GitJsonExporter.LISTS_DIR + "/") && p.endsWith(".json") ->
                             listUpsertPaths += p
+                        p.startsWith(GitJsonExporter.TAGS_DIR + "/") && p.endsWith(".json") ->
+                            tagUpsertPaths += p
                         p.startsWith(GitJsonExporter.TASKS_DIR + "/") && p.endsWith(".json") ->
                             taskUpsertPaths += p
                     }
@@ -488,21 +495,26 @@ class GitSyncManager @Inject constructor(
 
         val needsInitialReconcile = forceInitialReconcile || preMergeHead == null
         val reconcileListPaths = linkedSetOf<String>()
+        val reconcileTagPaths = linkedSetOf<String>()
         val reconcileTaskPaths = linkedSetOf<String>()
         if (needsInitialReconcile) {
             collectJsonFiles(repoDir, GitJsonExporter.LISTS_DIR)
                 .filter { it !in listUpsertPaths && pathToFileKey(it, GitJsonExporter.LISTS_DIR) !in listDeletedUuids }
                 .forEach { reconcileListPaths += it }
+            collectJsonFiles(repoDir, GitJsonExporter.TAGS_DIR)
+                .filter { it !in tagUpsertPaths && pathToFileKey(it, GitJsonExporter.TAGS_DIR) !in tagDeletedUuids }
+                .forEach { reconcileTagPaths += it }
             collectJsonFiles(repoDir, GitJsonExporter.TASKS_DIR)
                 .filter { it !in taskUpsertPaths && pathToFileKey(it, GitJsonExporter.TASKS_DIR) !in taskDeletedUuids }
                 .forEach { reconcileTaskPaths += it }
         }
 
         tag().i(
-            "Applying pull to DB: diffLists=${listUpsertPaths.size}, diffTasks=${taskUpsertPaths.size}, " +
-                "delLists=${listDeletedUuids.size}, delTasks=${taskDeletedUuids.size}, " +
-                "reconcileLists=${reconcileListPaths.size}, reconcileTasks=${reconcileTaskPaths.size}, " +
-                "initialReconcile=$needsInitialReconcile"
+            "Applying pull to DB: diffLists=${listUpsertPaths.size}, diffTags=${tagUpsertPaths.size}, " +
+                "diffTasks=${taskUpsertPaths.size}, delLists=${listDeletedUuids.size}, " +
+                "delTags=${tagDeletedUuids.size}, delTasks=${taskDeletedUuids.size}, " +
+                "reconcileLists=${reconcileListPaths.size}, reconcileTags=${reconcileTagPaths.size}, " +
+                "reconcileTasks=${reconcileTaskPaths.size}, initialReconcile=$needsInitialReconcile"
         )
 
         var appliedLists = 0
@@ -511,7 +523,8 @@ class GitSyncManager @Inject constructor(
         var deletedLists = 0
         val parentLinks = ArrayList<Pair<String, String>>()
 
-        // Order: list upserts -> task upserts -> parent links -> task deletes -> list deletes
+        // Order: list upserts -> tag upserts/deletes -> task upserts -> parent links -> task deletes -> list deletes
+        // Tags must be applied BEFORE tasks so task tag refs resolve to tagdata rows with exact UUIDs.
         for (path in (listUpsertPaths + reconcileListPaths)) {
             val file = File(repoDir, path)
             if (!file.exists()) continue
@@ -520,12 +533,32 @@ class GitSyncManager @Inject constructor(
             }.onFailure { tag().e(it, "Failed to import list $path") }
         }
 
+        runCatching {
+            val tagContents = (tagUpsertPaths + reconcileTagPaths)
+                .map { File(repoDir, it) }
+                .filter { it.exists() }
+                .map { it.readText() }
+            if (tagContents.isNotEmpty()) {
+                val count = gitTaskImporter.importTagFiles(tagContents)
+                tag().i("Applied $count tag definition upserts from git")
+            }
+        }.onFailure { tag().e(it, "Failed to import tags from pull") }
+
+        for (uuid in tagDeletedUuids) {
+            runCatching {
+                gitTaskImporter.deleteTagByUuid(uuid)
+            }.onFailure { tag().e(it, "Failed to delete tag $uuid from DB") }
+        }
+
         for (path in taskUpsertPaths) {
             val file = File(repoDir, path)
             if (!file.exists()) continue
             try {
                 val text = file.readText()
-                if (gitTaskImporter.importTaskFile(text, skipIfLocalNewer = false)) appliedTasks++
+                val expectedUuid = pathToFileKey(path, GitJsonExporter.TASKS_DIR)
+                if (gitTaskImporter.importTaskFile(text, expectedUuid = expectedUuid, skipIfLocalNewer = false)) {
+                    appliedTasks++
+                }
                 extractParentLink(path, text)?.let { parentLinks += it }
             } catch (e: Exception) {
                 tag().e(e, "Failed to import task $path")
@@ -537,7 +570,10 @@ class GitSyncManager @Inject constructor(
             if (!file.exists()) continue
             try {
                 val text = file.readText()
-                if (gitTaskImporter.importTaskFile(text, skipIfLocalNewer = true)) appliedTasks++
+                val expectedUuid = pathToFileKey(path, GitJsonExporter.TASKS_DIR)
+                if (gitTaskImporter.importTaskFile(text, expectedUuid = expectedUuid, skipIfLocalNewer = true)) {
+                    appliedTasks++
+                }
                 extractParentLink(path, text)?.let { parentLinks += it }
             } catch (e: Exception) {
                 tag().e(e, "Failed to reconcile task $path")
@@ -611,11 +647,32 @@ class GitSyncManager @Inject constructor(
 
     private fun extractParentLink(taskPath: String, content: String): Pair<String, String>? = try {
         val obj = parentLinkJson.parseToJsonElement(content).jsonObject
-        val parentUuid = obj["parentUuid"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-        val childUuid = pathToFileKey(taskPath, GitJsonExporter.TASKS_DIR).takeIf { it.isNotBlank() }
-        if (parentUuid != null && childUuid != null) childUuid to parentUuid else null
+        val parentUuid = obj["parentUuid"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.isNotBlank() && it != "0" }
+        val childUuid = pathToFileKey(taskPath, GitJsonExporter.TASKS_DIR)
+            .takeIf { it.isNotBlank() && it != "0" }
+        if (parentUuid != null && childUuid != null && parentUuid != childUuid) childUuid to parentUuid else null
     } catch (e: Exception) {
         null
+    }
+
+    /**
+     * Remove legacy name-hash tag files (64-char sha256 hex filenames produced by an intermediate build).
+     * Current tag files are named `<tagUuid>.json`; legacy files carry no `remoteId` and must not linger in git.
+     * Runs only inside sync while holding [GitRepoLock]; the background mirror never touches un-ledgered files.
+     */
+    private fun cleanupLegacyTagFiles() {
+        val tagsDir = File(repoDir, GitJsonExporter.TAGS_DIR)
+        val files = tagsDir.listFiles { f ->
+            val key = f.name.removeSuffix(".json")
+            f.isFile && f.extension == "json" && key.length == 64 &&
+                key.all { c -> c in '0'..'9' || c in 'a'..'f' }
+        }.orEmpty()
+        for (file in files) {
+            if (file.delete()) {
+                tag().i("Removed legacy sha256 tag file ${file.name}")
+            }
+        }
     }
 
     private fun maskUrl(url: String): String =
@@ -867,11 +924,11 @@ class GitSyncManager @Inject constructor(
             }
             tag().i("Merge committed with ${conflicts.size} resolutions")
 
-            // Apply "keep remote" choices into local DB (both tasks and lists), otherwise the
+            // Apply "keep remote" choices into local DB (lists, tags, then tasks), otherwise the
             // upcoming flushUnderLock would overwrite the merged files with local DB state.
-            val parentLinks = ArrayList<Pair<String, String>>()
-            for (conflict in conflicts) {
-                if (resolutions[conflict.path] != GitResolution.THEIRS) continue
+            val theirsConflicts = conflicts.filter { resolutions[it.path] == GitResolution.THEIRS }
+            // Pass 1: lists and tag definitions before tasks
+            for (conflict in theirsConflicts) {
                 try {
                     when {
                         conflict.path.startsWith(GitJsonExporter.LISTS_DIR + "/") -> {
@@ -882,14 +939,30 @@ class GitSyncManager @Inject constructor(
                                 gitTaskImporter.deleteListByUuid(listUuid)
                             }
                         }
-                        conflict.path.startsWith(GitJsonExporter.TASKS_DIR + "/") || conflict.isTaskConflict -> {
+                        conflict.path.startsWith(GitJsonExporter.TAGS_DIR + "/") -> {
+                            val tagUuid = pathToFileKey(conflict.path, GitJsonExporter.TAGS_DIR)
                             if (conflict.theirs != null) {
-                                gitTaskImporter.importTaskFile(conflict.theirs)
-                                extractParentLink(conflict.path, conflict.theirs)?.let { parentLinks += it }
+                                gitTaskImporter.importTagFile(conflict.theirs)
                             } else {
-                                gitTaskImporter.deleteTaskByUuid(GitTaskImporter.uuidFromPath(conflict.path))
+                                gitTaskImporter.deleteTagByUuid(tagUuid)
                             }
                         }
+                    }
+                } catch (e: Exception) {
+                    tag().e(e, "Failed to apply resolved metadata for ${conflict.path}")
+                }
+            }
+            // Pass 2: tasks (tags already in DB with exact UUIDs)
+            val parentLinks = ArrayList<Pair<String, String>>()
+            for (conflict in theirsConflicts) {
+                if (!conflict.isTaskConflict) continue
+                try {
+                    if (conflict.theirs != null) {
+                        val taskUuid = GitTaskImporter.uuidFromPath(conflict.path)
+                        gitTaskImporter.importTaskFile(conflict.theirs, expectedUuid = taskUuid)
+                        extractParentLink(conflict.path, conflict.theirs)?.let { parentLinks += it }
+                    } else {
+                        gitTaskImporter.deleteTaskByUuid(GitTaskImporter.uuidFromPath(conflict.path))
                     }
                 } catch (e: Exception) {
                     tag().e(e, "Failed to apply resolved remote version for ${conflict.path}")

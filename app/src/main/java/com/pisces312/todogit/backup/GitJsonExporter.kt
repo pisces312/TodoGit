@@ -15,7 +15,6 @@ import com.pisces312.todogit.data.dao.AlarmDao
 import com.pisces312.todogit.data.dao.CaldavDao
 import com.pisces312.todogit.data.dao.FilterDao
 import com.pisces312.todogit.data.dao.LocationDao
-import com.pisces312.todogit.data.dao.TagDao
 import com.pisces312.todogit.data.dao.TagDataDao
 import com.pisces312.todogit.data.dao.TaskAttachmentDao
 import com.pisces312.todogit.data.dao.TaskDao
@@ -47,13 +46,14 @@ import javax.inject.Singleton
  * meta/filters.json             saved filters (local auto ids, kept as one collection file)
  * meta/task-list-metadata.json  per-list metadata (composite keys, collection file)
  * meta/task-attachments.json    task↔attachment link table (collection file)
- * tasks/<uuid>.json             one file per task, embeds its alarms, geofences, tag names,
+ * tasks/<uuid>.json             one file per task, embeds its alarms, geofences, tag refs
+ *                               ({name, tagUid} linked by tagUid UUID, never by name),
  *                               comments, attachment metadata and listUuid/parentUuid.
  *                               Tombstones (deletionDate > 0) only carry task + listUuid.
  *                               Device-local caches (caldavTasks links, vtodo files) are never exported
  *                               so JSON round-trips byte-identically across devices.
  * lists/<uuid>.json             task lists (CaldavCalendar, normalized to omit device-local fields)
- * tags/<sha256>.json            tag definitions (filename is sha256 of normalized tag name)
+ * tags/<uuid>.json              tag definitions (filename and remoteId field are TagData.remoteId UUID)
  * places/<uid>.json             places
  * accounts/<uuid>.json          accounts (credentials are @Transient, never exported)
  * ```
@@ -69,7 +69,6 @@ class GitJsonExporter @Inject constructor(
     private val userActivityDao: UserActivityDao,
     private val alarmDao: AlarmDao,
     private val locationDao: LocationDao,
-    private val tagDao: TagDao,
     private val filterDao: FilterDao,
     private val taskAttachmentDao: TaskAttachmentDao,
     private val caldavDao: CaldavDao,
@@ -111,10 +110,12 @@ class GitJsonExporter @Inject constructor(
             File(listsDir, "${sanitize(calendar.uuid ?: "list-${calendar.id}")}.json")
                 .writeText(buildListJson(calendar))
         }
-        tagDataDao.getAll().sortedBy { it.normalizedName }.forEach { tagData ->
-            File(tagsDir, "${tagFileKey(tagData.name)}.json")
-                .writeText(buildTagJson(tagData))
-        }
+        tagDataDao.getAll()
+            .mapNotNull { td -> td.remoteId?.takeIf { it.isNotBlank() }?.let { it to td } }
+            .sortedBy { it.first }
+            .forEach { (uuid, tagData) ->
+                File(tagsDir, "${tagFileKey(uuid)}.json").writeText(buildTagJson(tagData))
+            }
         locationDao.getPlaces().sortedBy { it.uid }.forEach { place ->
             File(placesDir, "${sanitize(place.uid ?: "place-${place.id}")}.json")
                 .writeText(buildPlaceJson(place))
@@ -145,20 +146,12 @@ class GitJsonExporter @Inject constructor(
         return gitJson.encodeToString(JsonElement.serializer(), normalized)
     }
 
-    /** Normalized tag definition JSON without per-device random remoteId; identity is the tag name. */
-    fun buildTagJson(tagData: TagData): String {
-        val encoded = gitJson.encodeToJsonElement(TagData.serializer(), tagData).jsonObject
-        return gitJson.encodeToString(JsonElement.serializer(), JsonObject(encoded - "remoteId"))
-    }
+    /** Tag definition JSON including its stable UUID (remoteId) so other devices persist the exact UUID. */
+    fun buildTagJson(tagData: TagData): String =
+        gitJson.encodeToString(TagData.serializer(), tagData)
 
-    /** Deterministic filename key (without .json) for a tag name, safe for non-ASCII names. */
-    internal fun tagFileKey(name: String?): String {
-        val normalized = TagData.normalize(name)
-        if (normalized.isEmpty()) return "tag-empty"
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(normalized.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
+    /** Filename key (without .json) for a tag UUID. */
+    internal fun tagFileKey(remoteId: String): String = sanitize(remoteId)
 
     fun buildPlaceJson(place: Place): String =
         gitJson.encodeToString(JsonElement.serializer(), gitJson.encodeToJsonElement(Place.serializer(), place))
@@ -223,13 +216,15 @@ class GitJsonExporter @Inject constructor(
             locationDao.getGeofencesForTask(taskId).sortedWith(compareBy({ it.place.orEmpty() }, { it.isArrival }, { it.isDeparture })),
             Geofence.serializer()
         )
-        // Tags are keyed by name across devices; tagUid is a per-device tagdata remoteId and is omitted.
+        // Tags are linked by tagUid (TagData.remoteId UUID) across devices, never by name.
         val tags = encodeList(
-            tagDao.getTagsForTask(taskId)
-                .mapNotNull { t -> t.name?.takeIf { it.isNotBlank() } }
-                .distinct()
-                .sorted()
-                .map { Tag(name = it) },
+            tagDataDao.getTagDataForTask(taskId)
+                .mapNotNull { td ->
+                    val uid = td.remoteId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    Tag(name = td.name, tagUid = uid)
+                }
+                .distinctBy { it.tagUid }
+                .sortedBy { it.tagUid.orEmpty() },
             Tag.serializer()
         )
         val comments = encodeList(

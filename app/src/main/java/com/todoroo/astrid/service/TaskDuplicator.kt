@@ -1,5 +1,6 @@
 package com.todoroo.astrid.service
 
+import com.pisces312.todogit.data.UUIDHelper
 import com.pisces312.todogit.data.dao.TaskDao
 import com.pisces312.todogit.data.TaskSaver
 import com.todoroo.astrid.gcal.GCalHelper
@@ -58,7 +59,7 @@ class TaskDuplicator @Inject constructor(
             completionDate = 0L,
             calendarURI = "",
             parent = parentId,
-            remoteId = Task.NO_UUID,
+            remoteId = UUIDHelper.newUUID(),
         )
         clone.suppressSync()
         clone.suppressRefresh()

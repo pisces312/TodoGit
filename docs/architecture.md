@@ -37,7 +37,7 @@ source set：
 
 - **日常增删改只写文件、不触发网络同步**：UI 直接写 Room DB；`GitWorkingTreeMirror` 监听 Room `InvalidationTracker`（防抖 1.5s），用 `GitMirrorDao` 的轻量签名只重写变化任务的 `tasks/<uuid>.json` 等文件（`writeIfChanged` + 私有账本防误删），不做 commit/pull/push。
 - **触发同步时才走完整 Git 闭环**（下拉刷新/立即同步 → `GitSyncWorker` → `GitSyncManager.syncToGit`）：全程持不可重入的 `GitRepoLock` 并暂停镜像 → 镜像对齐 DB → **先把本地工作区改动 commit** → `fetch` + 3-way `merge`（`RESOLVE`）→ 冲突则存 `GitConflictStore` 走按文件手动处理；干净合并则按 `preMergeHead..postHead` 的 tree diff 用 `GitTaskImporter` **把变更回写 Room DB**（原地 upsert、保留本机 `_id` 和远端 `modificationDate`、墓碑软删、父子二次回填）并广播刷新界面 → 再 `flushUnderLock` 对齐 → commit → 校验祖先后 push 并逐 ref 检查状态。
-- **跨设备收敛红线**：Git 任务 JSON 不导出 `caldavTasks`/`vtodo`/`tagUid`（标签只按 `name`），墓碑只写 `task`+`listUuid`；清单剔除 `account`/`ctag`/`url`/`lastSync`；标签文件名用规范化名称的 SHA-256。详见 [`git-sync-design.md`](git-sync-design.md)。
+- **UUID 关联与跨设备收敛红线**：任务 UUID 即 `tasks.remoteId`，创建时分配、跨设备原样写入对方 DB `remoteId`，只按 UUID 关联任务（绝不按 title/名称匹配）；标签同样按 UUID 关联——任务 `tags` 含 `tagUid`（=`TagData.remoteId`），`tags/<uuid>.json` 文件名即 UUID 且先于任务导入，不按名字关联。Git 任务 JSON 不导出 `caldavTasks`/`vtodo`，墓碑只写 `task`+`listUuid`；清单剔除 `account`/`ctag`/`url`/`lastSync`。详见 [`git-sync-design.md`](git-sync-design.md)。
 
 ## debug 变体的包名契约（fork 定制，容易踩）
 
