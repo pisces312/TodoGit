@@ -87,6 +87,7 @@ import com.todoroo.astrid.utility.Flags
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
@@ -103,7 +104,10 @@ import com.pisces312.todogit.activities.TagSettingsActivity
 import com.pisces312.todogit.analytics.Firebase
 import com.pisces312.todogit.backup.GitConflictsActivity
 import com.pisces312.todogit.backup.GitSyncEvents
+import com.pisces312.todogit.backup.GitSyncProgress
 import com.pisces312.todogit.backup.GitSyncResult
+import com.pisces312.todogit.backup.GitSyncStep
+import com.pisces312.todogit.backup.StepStatus
 import com.pisces312.todogit.caldav.BaseCaldavCalendarSettingsActivity
 import com.pisces312.todogit.caldav.LocalListSettingsActivity
 import com.pisces312.todogit.compose.AlarmsDisabledBanner
@@ -234,6 +238,9 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     lateinit var themeColor: ThemeColor
     private var onClickMenu: () -> Unit = {}
     private lateinit var binding: FragmentTaskListBinding
+    private var syncStepsExpanded = false
+    private var syncProgressHideJob: Job? = null
+    private var lastSyncProgress: GitSyncProgress? = null
     private var windowInsets: PaddingValues? = null
     private var recyclerViewState: Parcelable? = null
     private var hasWritableList = true
@@ -583,6 +590,12 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
                     }
                 }
                 launch {
+                    gitSyncEvents.progress.collect { progress ->
+                        lastSyncProgress = progress
+                        renderSyncProgress(progress)
+                    }
+                }
+                launch {
                     gitSyncEvents.lastResult.collect { result ->
                         result ?: return@collect
                         gitSyncEvents.consume()
@@ -628,6 +641,10 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
         }
         setupRefresh(swipeRefreshLayout)
         setupRefresh(emptyRefreshLayout)
+        binding.syncProgressContainer.setOnClickListener {
+            syncStepsExpanded = !syncStepsExpanded
+            renderSyncProgress(lastSyncProgress)
+        }
         binding.toolbar.title = filter.title
         binding.toolbar.setTitleTextAppearance(requireContext(), com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall)
         binding.toolbar.setTitleTextColor(themeColor.primaryColor)
@@ -1033,6 +1050,76 @@ class TaskListFragment : Fragment(), OnRefreshListener, Toolbar.OnMenuItemClickL
     private suspend fun addTask(title: String): Task {
         return taskCreator.createWithValues(filter, title)
     }
+
+    private fun renderSyncProgress(progress: GitSyncProgress?) {
+        val container = binding.syncProgressContainer
+        if (progress == null) {
+            container.isVisible = false
+            return
+        }
+        container.isVisible = true
+        syncProgressHideJob?.cancel()
+
+        val bar = binding.syncProgressBar
+        bar.max = progress.steps.size
+        bar.setProgress(progress.completedCount, true)
+
+        val failed = progress.failedStep
+        binding.syncProgressSummary.text = when {
+            failed != null -> failed.detail ?: stepLabel(failed.step)
+            progress.finished -> getString(R.string.git_sync_progress_done)
+            progress.runningStep != null -> stepLabel(progress.runningStep!!.step)
+            else -> ""
+        }
+
+        binding.syncProgressToggle.rotation = if (syncStepsExpanded) 180f else 0f
+
+        val stepsView = binding.syncStepsContainer
+        stepsView.isVisible = syncStepsExpanded
+        if (syncStepsExpanded) {
+            stepsView.removeAllViews()
+            val errorColor = MaterialColors.getColor(requireContext(),
+                com.google.android.material.R.attr.colorError, 0)
+            val defaultColor = MaterialColors.getColor(requireContext(),
+                com.google.android.material.R.attr.colorOnSurfaceVariant, 0)
+            progress.steps.forEach { state ->
+                stepsView.addView(android.widget.TextView(requireContext()).apply {
+                    textSize = 12f
+                    setPadding(0, 4, 0, 4)
+                    text = buildString {
+                        append(when (state.status) {
+                            StepStatus.SUCCESS -> "✓ "
+                            StepStatus.RUNNING -> "… "
+                            StepStatus.FAILED -> "✗ "
+                            StepStatus.SKIPPED -> "– "
+                            StepStatus.PENDING -> "○ "
+                        })
+                        append(stepLabel(state.step))
+                        state.detail?.let { append(" · ").append(it) }
+                    }
+                    setTextColor(
+                        if (state.status == StepStatus.FAILED) errorColor else defaultColor
+                    )
+                })
+            }
+        }
+
+        if (progress.finished && !syncStepsExpanded) {
+            syncProgressHideJob = lifecycleScope.launch {
+                delay(6000)
+                gitSyncEvents.clearProgress()
+            }
+        }
+    }
+
+    private fun stepLabel(step: GitSyncStep): String = getString(when (step) {
+        GitSyncStep.CLONING -> R.string.git_sync_step_cloning
+        GitSyncStep.PULLING -> R.string.git_sync_step_pulling
+        GitSyncStep.EXPORTING -> R.string.git_sync_step_exporting
+        GitSyncStep.COMMITTING -> R.string.git_sync_step_committing
+        GitSyncStep.PUSHING -> R.string.git_sync_step_pushing
+        GitSyncStep.IDLE -> R.string.git_sync_progress_done
+    })
 
     private fun setupRefresh(layout: SwipeRefreshLayout) {
         layout.setOnRefreshListener(this)

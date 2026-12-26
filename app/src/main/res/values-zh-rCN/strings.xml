@@ -453,4 +453,12 @@
     <string name="git_conflicts_view">查看内容</string>
     <string name="git_conflicts_hide">收起内容</string>
     <string name="git_conflicts_review">处理</string>
+    <string name="git_sync_step_cloning">正在克隆仓库…</string>
+    <string name="git_sync_step_pulling">正在拉取远端改动…</string>
+    <string name="git_sync_step_exporting">正在导出任务…</string>
+    <string name="git_sync_step_committing">正在提交改动…</string>
+    <string name="git_sync_step_pushing">正在推送到远端…</string>
+    <string name="git_sync_progress_done">同步完成</string>
+    <string name="git_sync_expand">展开同步详情</string>
+    <string name="git_sync_collapse">收起同步详情</string>
 </resources>

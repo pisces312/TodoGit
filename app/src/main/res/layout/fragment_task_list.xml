@@ -37,9 +37,67 @@
     android:orientation="vertical"
     app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior">
 
+    <!-- Git sync progress: bar + summary, tap header to expand per-step results -->
+    <LinearLayout
+      android:id="@+id/syncProgressContainer"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical"
+      android:background="?attr/selectableItemBackground"
+      android:paddingHorizontal="16dp"
+      android:paddingVertical="8dp"
+      android:visibility="gone"
+      tools:visibility="visible">
+
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ProgressBar
+            android:id="@+id/syncProgressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/syncProgressSummary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:maxWidth="200dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textSize="12sp"
+            tools:text="Pushing to remote…" />
+
+        <ImageView
+            android:id="@+id/syncProgressToggle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@string/git_sync_expand"
+            android:padding="4dp"
+            android:src="@drawable/ic_keyboard_arrow_down_black_24dp"
+            android:tint="?attr/colorControlNormal" />
+      </LinearLayout>
+
+      <LinearLayout
+          android:id="@+id/syncStepsContainer"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="4dp"
+          android:orientation="vertical"
+          android:visibility="gone"
+          tools:visibility="visible" />
+    </LinearLayout>
+
     <LinearLayout
       android:layout_width="match_parent"
-      android:layout_height="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1"
       android:orientation="horizontal">
 
       <FrameLayout

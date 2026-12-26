@@ -489,4 +489,7 @@ File %1$s contained %2$s.\n\n
   <string name="git_conflicts_view">View contents</string>
   <string name="git_conflicts_hide">Hide contents</string>
   <string name="git_conflicts_review">Review</string>
+  <string name="git_sync_progress_done">Sync finished</string>
+  <string name="git_sync_expand">Show sync details</string>
+  <string name="git_sync_collapse">Hide sync details</string>
 </resources>

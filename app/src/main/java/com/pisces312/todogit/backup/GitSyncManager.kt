@@ -33,6 +33,7 @@ class GitSyncManager @Inject constructor(
     private val preferences: Preferences,
     private val conflictStore: GitConflictStore,
     private val gitTaskImporter: GitTaskImporter,
+    private val gitSyncEvents: GitSyncEvents,
     @ApplicationContext private val context: Context,
 ) {
     private val repoDir = File(context.filesDir, GIT_SYNC_DIR)
@@ -104,9 +105,11 @@ class GitSyncManager @Inject constructor(
     }
 
     /**
-     * Perform the full sync: pull → export → add → commit → push
+     * Perform the full sync: (clone) → pull → export → add → commit → push.
+     * Step-by-step progress is reported to [GitSyncEvents] for the UI.
      */
     suspend fun syncToGit(onStep: (GitSyncStep) -> Unit = {}): GitSyncResult = withContext(Dispatchers.IO) {
+        legacyOnStep = onStep
         // Pre-flight checks
         val repoUrl = getRepoUrl()
         if (repoUrl.isBlank()) {
@@ -116,11 +119,24 @@ class GitSyncManager @Inject constructor(
             return@withContext GitSyncResult.Error("SSH key not configured")
         }
 
+        beginProgress(buildList {
+            if (!isRepoInitialized) add(GitSyncStep.CLONING)
+            add(GitSyncStep.PULLING)
+            add(GitSyncStep.EXPORTING)
+            add(GitSyncStep.COMMITTING)
+            add(GitSyncStep.PUSHING)
+        })
+
         // Ensure repo is initialized
         if (!isRepoInitialized) {
             tag().i("Repo not initialized, will clone")
-            val initResult = initOrCloneRepo(onStep)
-            if (initResult is GitSyncResult.Error) return@withContext initResult
+            stepBegin(GitSyncStep.CLONING)
+            val initResult = initOrCloneRepo {}
+            if (initResult is GitSyncResult.Error) {
+                stepFail(initResult.message)
+                return@withContext initResult
+            }
+            stepSuccess()
         }
 
         try {
@@ -132,22 +148,27 @@ class GitSyncManager @Inject constructor(
             checkoutBranch(git)
 
             // Pull remote changes first to avoid conflicts
-            onStep(GitSyncStep.PULLING)
+            stepBegin(GitSyncStep.PULLING)
             tag().i("Starting pull from remote ($branchName)")
             when (val outcome = mergeRemote(git)) {
                 is MergeOutcome.Conflicting -> {
                     git.close()
                     conflictStore.save(outcome.preMergeHead, outcome.conflicts)
                     tag().w("Merge produced ${outcome.conflicts.size} conflicts, sync paused")
+                    stepFail(context.getString(R.string.git_sync_conflicts, outcome.conflicts.size))
                     return@withContext GitSyncResult.Conflicts(outcome.conflicts.size)
                 }
-                else -> tag().i("Pull complete ($outcome)")
+                else -> {
+                    tag().i("Pull complete ($outcome)")
+                    stepSuccess()
+                }
             }
 
             // Export JSON to repo working directory
-            onStep(GitSyncStep.EXPORTING)
+            stepBegin(GitSyncStep.EXPORTING)
             val taskCount = gitJsonExporter.exportTo(repoDir)
             tag().i("Exported ${taskCount} tasks to ${repoDir.absolutePath}")
+            stepSuccess("$taskCount")
 
             // git add .
             tag().i("Running git add")
@@ -170,12 +191,14 @@ class GitSyncManager @Inject constructor(
 
             if (hasChanges) {
                 // git commit
-                onStep(GitSyncStep.COMMITTING)
+                stepBegin(GitSyncStep.COMMITTING)
                 val authorName = getAuthorName()
                 val authorEmail = getAuthorEmail()
                 if (authorName.isBlank() || authorEmail.isBlank()) {
+                    val message = "Git author name and email must be configured"
                     git.close()
-                    return@withContext GitSyncResult.Error("Git author name and email must be configured")
+                    stepFail(message)
+                    return@withContext GitSyncResult.Error(message)
                 }
 
                 val commitMessage = buildCommitMessage(taskCount)
@@ -185,12 +208,14 @@ class GitSyncManager @Inject constructor(
                     .setMessage(commitMessage)
                     .call()
                 tag().i("Committed: $commitMessage")
+                stepSuccess()
             } else {
                 tag().i("No changes to commit (working tree clean)")
+                stepSkip()
             }
 
             // git push - ALWAYS attempt push
-            onStep(GitSyncStep.PUSHING)
+            stepBegin(GitSyncStep.PUSHING)
             tag().i("Starting push to origin/$branchName")
             val pushRefSpec = RefSpec("refs/heads/$branchName:refs/heads/$branchName")
             try {
@@ -200,8 +225,11 @@ class GitSyncManager @Inject constructor(
                     .setTransportConfigCallback(GitTransportCallback(sshKeyManager.keyPath))
                     .call()
                 tag().i("Push successful")
+                stepSuccess()
             } catch (e: Exception) {
                 tag().e(e, "Push failed")
+                git.close()
+                stepFail(e.localizedMessage)
                 throw e
             }
 
@@ -210,16 +238,65 @@ class GitSyncManager @Inject constructor(
             // Update last sync time
             preferences.setLong(R.string.p_git_sync_last, System.currentTimeMillis())
 
+            finishProgress()
             val result = if (hasChanges) GitSyncResult.Success(taskCount) else GitSyncResult.NoChanges(taskCount)
             tag().i("Sync complete: ${if (hasChanges) "$taskCount tasks pushed" else "no changes, push done"}")
             result
         } catch (e: TransportException) {
             tag().e(e, "Transport error during sync")
+            stepFail(e.localizedMessage)
             GitSyncResult.Error("Sync failed: ${e.localizedMessage}. Check your SSH key.", e)
         } catch (e: Exception) {
             tag().e(e, "Sync failed")
+            stepFail(e.localizedMessage)
             GitSyncResult.Error("Sync failed: ${e.localizedMessage}", e)
         }
+    }
+
+    // --- Step-by-step progress reporting ---
+
+    private var legacyOnStep: (GitSyncStep) -> Unit = {}
+    private val stepStates = mutableListOf<GitSyncStepState>()
+    private var currentStepIndex = -1
+
+    private fun beginProgress(plan: List<GitSyncStep>) {
+        stepStates.clear()
+        stepStates.addAll(plan.map { GitSyncStepState(it, StepStatus.PENDING) })
+        currentStepIndex = -1
+        reportProgress(finished = false)
+    }
+
+    private fun stepBegin(step: GitSyncStep) {
+        legacyOnStep(step)
+        val index = stepStates.indexOfFirst { it.step == step }
+        if (index >= 0) {
+            currentStepIndex = index
+            stepStates[index] = stepStates[index].copy(status = StepStatus.RUNNING)
+            reportProgress(finished = false)
+        }
+    }
+
+    private fun stepSuccess(detail: String? = null) = updateCurrent(StepStatus.SUCCESS, detail)
+
+    private fun stepSkip(detail: String? = null) = updateCurrent(StepStatus.SKIPPED, detail)
+
+    private fun stepFail(detail: String?) {
+        updateCurrent(StepStatus.FAILED, detail)
+        reportProgress(finished = true)
+    }
+
+    private fun finishProgress() = reportProgress(finished = true)
+
+    private fun updateCurrent(status: StepStatus, detail: String?) {
+        if (currentStepIndex in stepStates.indices) {
+            stepStates[currentStepIndex] =
+                stepStates[currentStepIndex].copy(status = status, detail = detail)
+            reportProgress(finished = false)
+        }
+    }
+
+    private fun reportProgress(finished: Boolean) {
+        gitSyncEvents.reportProgress(GitSyncProgress(stepStates.toList(), finished))
     }
 
     private sealed class MergeOutcome {

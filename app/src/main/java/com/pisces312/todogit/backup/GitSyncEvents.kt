@@ -16,11 +16,22 @@ class GitSyncEvents @Inject constructor() {
     private val _lastResult = MutableStateFlow<GitSyncResult?>(null)
     val lastResult: StateFlow<GitSyncResult?> = _lastResult.asStateFlow()
 
+    private val _progress = MutableStateFlow<GitSyncProgress?>(null)
+    val progress: StateFlow<GitSyncProgress?> = _progress.asStateFlow()
+
     fun report(result: GitSyncResult) {
         _lastResult.value = result
     }
 
     fun consume() {
         _lastResult.value = null
+    }
+
+    fun reportProgress(progress: GitSyncProgress) {
+        _progress.value = progress
+    }
+
+    fun clearProgress() {
+        _progress.value = null
     }
 }
