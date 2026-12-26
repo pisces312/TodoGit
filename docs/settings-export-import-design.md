@@ -117,16 +117,15 @@ The following 23 keys are **not exported** (runtime state, timestamps, debug fla
 
 ## 5. UI Placement
 
-Located in **Settings → Backups** screen (`BackupsScreen.kt`):
+Located in **Settings → Local backup** screen (`BackupsScreen.kt`; renamed from Backups on 2026-12-26, Git Sync moved to top-level **Settings → Git Sync** as the first entry):
 
-1. **Git Sync** (top card)
-2. **Documentation**
-3. **Backup directory**
-4. **Backup now**
-5. **Import backup**
-6. **Export settings** ← new
-7. **Import settings** ← new
-8. **Automatic backups** (toggle)
+1. **Backup directory**
+2. **Backup now**
+3. **Import backup**
+4. **Export settings**
+5. **Import settings**
+6. **Automatic backups** (toggle)
+7. **Ignore backup warnings** (toggle)
 
 ---
 

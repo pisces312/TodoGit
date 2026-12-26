@@ -8,8 +8,8 @@
 |---|---|
 | `app/` | 主 Android 应用（UI、注入、备份、Git 同步等 fork 定制集中在这里） |
 | `data/` | 数据层（Room DB、DAO、实体） |
-| `kmp/` | 共享代码（Git/iCalendar 处理、本地清单、API provider、过滤器、时间格式化等） |
-| `icons/` | 应用图标资源 |
+| `kmp/` | 共享代码（iCalendar 处理、本地清单、API provider、过滤器、时间格式化、设置页 Compose 等） |
+| `baselineprofile/` | Baseline Profile 测试模块（`android.test` 插件，自带 `store` flavor 维度，不属于 `./build.sh` 交付） |
 
 2026-12-26 精简后：**仅保留 Android**，已删除 `composeApp` 与 `cert4android` 模块，`kmp` 和 `data` 不再有 `jvm` target（原 `jvmCommonMain` 的实现已并入 `androidMain`）。
 
@@ -90,7 +90,7 @@ debug 包名是 `com.pisces312.todogit.debug`（`applicationIdSuffix = ".debug"`
 | 详情页删除所有已完成子任务（右上角按钮） | `app/`；设计见 [`delete-completed-subtasks-design.md`](delete-completed-subtasks-design.md) |
 | debug 红图标 + `.debug` 包名 | 见上一节 |
 | ABI splits、环境变量签名 | `app/build.gradle.kts`；见 [`build-and-environment.md`](build-and-environment.md) |
-| 中文支持（桌面端等） | 见 [`i18n.md`](i18n.md) |
+| 多语言支持（仅维护 en + zh-rCN） | 见 [`i18n.md`](i18n.md) |
 
 `TasksJsonImporter.kt` 与上游逐字一致：曾经叠加的"导入时跳过 Microsoft 账户"已于
 2026-10-24 revert（理由见 `docs/upstream-sync-2026-10-19.md` 9.3）。

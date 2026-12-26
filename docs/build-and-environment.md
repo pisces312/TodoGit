@@ -34,7 +34,7 @@ app/build/outputs/apk/generic/release/TodoGit-generic-arm64-v8a-release.apk
 `D:\dev\android_sdk`，WSL 下会报 `SDK location not found`。从 PowerShell/cmd 调用时显式指定：
 
 ```powershell
-& "D:\dev\git\bin\bash.exe" -lc "cd /d/3rd-party-projects/tasks-org-source && ./build.sh"
+& "D:\dev\git\bin\bash.exe" -lc "cd /d/3rd-party-projects/todogit && ./build.sh"
 ```
 
 ## Gradle 命令
