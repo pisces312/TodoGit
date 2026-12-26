@@ -53,6 +53,8 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
         testInstrumentationRunner = "com.pisces312.todogit.TestRunner"
+        // resConfigs matches exact locale tags (not language prefix): explicitly keep zh-rCN etc.
+        resConfigs("en", "zh", "zh-rCN", "zh-rTW", "zh-rHK")
     }
 
     signingConfigs {
@@ -160,6 +162,18 @@ android {
 }
 
 androidComponents {
+    onVariants(selector().all()) { variant ->
+        // Prefix output APK with project name instead of module name:
+        // app-generic-arm64-v8a-release.apk -> TodoGit-generic-arm64-v8a-release.apk
+        variant.outputs.forEach { output ->
+            val currentName = output.outputFileName.orNull
+            if (currentName != null && currentName.startsWith("app-")) {
+                output.outputFileName.set("TodoGit-" + currentName.removePrefix("app-"))
+            } else if (currentName != null && !currentName.startsWith("TodoGit")) {
+                output.outputFileName.set("TodoGit-$currentName")
+            }
+        }
+    }
     onVariants(selector().withBuildType("nonMinifiedRelease")) { variant ->
         variant.sources.java?.addStaticSourceDirectory("src/release/java")
         variant.sources.res?.addStaticSourceDirectory("src/release/res")

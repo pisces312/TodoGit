@@ -116,7 +116,8 @@ if [ -z "$APK" ]; then
     exit 1
 fi
 
-SIZE=$(du -h "$APK" | cut -f1)
+BYTES=$(stat -c %s "$APK" 2>/dev/null || wc -c < "$APK" | tr -d ' ')
+SIZE=$(awk -v b="$BYTES" 'BEGIN { printf "%.2f MiB (%d bytes)", b/1048576, b }')
 echo -e "  APK : ${CYAN}${APK}${NC}"
 echo -e "  Size: ${CYAN}${SIZE}${NC}"
 echo -e "  ABI : ${CYAN}${ABI}${NC}"

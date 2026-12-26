@@ -7,10 +7,14 @@
 对外发布的正式版**只出 `generic` flavor + `arm64-v8a` 单 ABI**：
 
 ```
-app/build/outputs/apk/generic/release/app-generic-arm64-v8a-release.apk
+app/build/outputs/apk/generic/release/TodoGit-generic-arm64-v8a-release.apk
 ```
 
 - `generic`：无 Google 服务（不含 GMS / Play billing / Google Tasks 登录）。
+- APK 文件名前缀为 `TodoGit`（`app/build.gradle.kts` 的 `androidComponents.onVariants` 把 `app-` 前缀替换为 `TodoGit-`）。
+- `defaultConfig` 配置了 `resConfigs("en", "zh", "zh-rCN", "zh-rTW", "zh-rHK")`：AGP 的 `resConfigs`
+  是**精确区域标签匹配**（写 `"zh"` 不会带上 `zh-rCN`），新增其它语言 `values-xx` 目录时必须同步在此声明，
+  否则对应语言字符串会被静默过滤掉。Compose `.cvr` 资源在 `assets/` 下不受 `resConfigs` 影响。
 - 不要"顺手"构建其它 ABI；只有用户明确要求时才构建。
 - 本地构建并校验签名后，将 APK 上传到对应 Git 标签的 GitHub Release。
 

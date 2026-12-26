@@ -19,7 +19,7 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
 ## 常用命令
 
 ```bash
-./build.sh                                          # 正式版：release generic arm64-v8a（默认）
+./build.sh                                          # 正式版：TodoGit-generic-arm64-v8a-release.apk（release generic arm64-v8a）
 ./gradlew :app:compileGenericDebugKotlin -PbuildAbi=arm64-v8a   # 编译校验（快）
 ./gradlew :app:testGenericDebugUnitTest             # 单元测试
 ./gradlew :app:lintGenericDebug -PbuildAbi=arm64-v8a   # Lint（app/lint.xml）
@@ -30,7 +30,7 @@ Microsoft 账号与同步体系、OpenTasks、Stripe 订阅、`composeApp` 与 `
 
 **模拟器直接装 arm64 包，不要为模拟器另建 x86_64**：本机 AVD（`pixel6`）虽是
 `abi.type=x86_64`（android-34 google_apis），但 API 30+ 镜像自带 ARM 转译，
-`adb install app/build/outputs/apk/generic/debug/app-generic-arm64-v8a-debug.apk` 可直接运行。
+`adb install app/build/outputs/apk/generic/debug/TodoGit-generic-arm64-v8a-debug.apk` 可直接运行。
 这样上机验证的就是交付用的同一份产物，不必多跑一次构建。
 
 ## 硬规则
